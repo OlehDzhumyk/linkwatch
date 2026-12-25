@@ -304,6 +304,10 @@ fn host_counters(h: &HostCounters) -> Value {
         cpu_stall_us,
         io_stall_us,
         memory_stall_us,
+        softnet_time_squeeze,
+        cpu_full_stall_us,
+        io_full_stall_us,
+        memory_full_stall_us,
         // Lists with texts of the kernel; no reader of a bundle asked for them yet.
         rfkill: _,
         power_supplies: _,
@@ -327,6 +331,10 @@ fn host_counters(h: &HostCounters) -> Value {
         .put("cpu_stall_us", cpu_stall_us)
         .put("io_stall_us", io_stall_us)
         .put("memory_stall_us", memory_stall_us)
+        .put("softnet_time_squeeze", softnet_time_squeeze)
+        .put("cpu_full_stall_us", cpu_full_stall_us)
+        .put("io_full_stall_us", io_full_stall_us)
+        .put("memory_full_stall_us", memory_full_stall_us)
         .put("cpu_khz", cpu_khz)
         .put("cpu_max_khz", cpu_max_khz)
         .put("core_throttles", core_throttles)

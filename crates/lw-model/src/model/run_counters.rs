@@ -85,6 +85,22 @@ pub struct HostCounters {
     /// Microseconds in which some task waited for memory.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub memory_stall_us: Option<u64>,
+    /// Times that a CPU stopped its receive work with packets left, because its packet budget or its time was used up
+    /// (`time_squeeze` of `softnet_stat`, all CPUs, task 0677). The packets waited; they are not lost. Absent: not read,
+    /// the first read, or another set of CPUs than at the read before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub softnet_time_squeeze: Option<u64>,
+    /// Microseconds in which all tasks that were not idle waited for a CPU at once (PSI `full total`, task 0677). Linux
+    /// does not define this value for a whole host: since 5.13 it gives 0 always, so 0 says nothing. Absent: not read
+    /// (a kernel without the line), or the first read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cpu_full_stall_us: Option<u64>,
+    /// Microseconds in which all tasks that were not idle waited for IO at once. Absent: not read, or the first read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub io_full_stall_us: Option<u64>,
+    /// Microseconds in which all tasks that were not idle waited for memory at once. Absent: not read, or the first read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub memory_full_stall_us: Option<u64>,
     // Task 0424. The next fields are states at the read, except where they say "since the read
     // before". None: not read (the source is in `not_seen`), or it does not apply to this host.
     /// None also on a host without a radio switch.

@@ -11,11 +11,14 @@ channel_load.tx_pct
 counters
 counters.host
 counters.host.core_throttles
+counters.host.cpu_full_stall_us
 counters.host.cpu_khz
 counters.host.cpu_max_khz
 counters.host.cpu_stall_us
 counters.host.icmp_in_errors
+counters.host.io_full_stall_us
 counters.host.io_stall_us
+counters.host.memory_full_stall_us
 counters.host.memory_stall_us
 counters.host.oom_kills
 counters.host.package_throttles
@@ -33,6 +36,7 @@ counters.host.rfkill[].hard
 counters.host.rfkill[].kind
 counters.host.rfkill[].soft
 counters.host.softnet_dropped
+counters.host.softnet_time_squeeze
 counters.host.swap_in
 counters.host.swap_out
 counters.host.tcp_retrans

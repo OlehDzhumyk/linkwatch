@@ -407,6 +407,17 @@ fn a_guest_keeps_the_interface_names_the_source_codes_and_the_router_states() {
     }
 }
 
+/// Task 0677: the new counters are changes without a name or an address, so a guest gets them, 0 also.
+#[test]
+fn a_guest_keeps_the_small_values_of_the_host() {
+    let host = serde_json::json!({"softnet_time_squeeze": 4, "cpu_full_stall_us": 0, "io_full_stall_us": 12, "memory_full_stall_us": 13});
+    let sources: Vec<&String> = host.as_object().unwrap().keys().collect();
+    let line = serde_json::json!({"host": host, "not_seen": sources});
+    let e = Envelope { rec: Record::Counters(serde_json::from_value(line.clone()).unwrap()), ..env(EventKind::Unknown) };
+    let got: serde_json::Value = serde_json::from_str(&json(&for_role(&e, &guest()))).unwrap();
+    assert_eq!((&got["host"], &got["not_seen"]), (&line["host"], &line["not_seen"]));
+}
+
 /// Task 0650: a guest sees the change of the transmit watchdog and its limits, never the raw total.
 #[test]
 fn a_guest_gets_the_watchdog_without_its_total() {

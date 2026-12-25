@@ -123,13 +123,19 @@ fn host_counters(now: &HostRead, before: Option<&HostRead>, not_seen: &mut Vec<S
         cpu_stall_us: counter("cpu_stall_us", |h| h.cpu_stall_us),
         io_stall_us: counter("io_stall_us", |h| h.io_stall_us),
         memory_stall_us: counter("memory_stall_us", |h| h.memory_stall_us),
-        softnet_dropped: None,
+        cpu_full_stall_us: counter("cpu_full_stall_us", |h| h.cpu_full_stall_us),
+        io_full_stall_us: counter("io_full_stall_us", |h| h.io_full_stall_us),
+        memory_full_stall_us: counter("memory_full_stall_us", |h| h.memory_full_stall_us),
         // The sentinels of task 0424 add their fields after this read.
         ..Default::default()
     };
-    if now.softnet.is_none() {
-        not_seen.push("softnet_dropped".to_string());
-    }
-    out.softnet_dropped = host::softnet_change(now.softnet.as_deref(), before.and_then(|b| b.softnet.as_deref()));
+    let mut per_cpu = |name: &str, get: fn(&HostRead) -> Option<&[(u32, u32)]>| {
+        if get(now).is_none() {
+            not_seen.push(name.to_string());
+        }
+        host::softnet_change(get(now), before.and_then(get))
+    };
+    out.softnet_dropped = per_cpu("softnet_dropped", |h| h.softnet_dropped.as_deref());
+    out.softnet_time_squeeze = per_cpu("softnet_time_squeeze", |h| h.softnet_time_squeeze.as_deref());
     out
 }

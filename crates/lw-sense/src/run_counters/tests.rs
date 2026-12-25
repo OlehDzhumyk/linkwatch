@@ -38,7 +38,7 @@ impl Tree {
         }
     }
 
-    /// Every host counter has the value `n`; `softnet` is `(cpu, dropped)`.
+    /// Every host counter has the value `n`; `softnet` is `(cpu, dropped)`, and `time_squeeze` of each CPU is 17.
     fn host(&self, n: u64, softnet: &[(u32, u32)]) {
         self.put(
             "proc/net/snmp",
@@ -47,15 +47,20 @@ impl Tree {
                  Udp: InDatagrams RcvbufErrors\nUdp: 9 {n}\nUdpLite: InDatagrams RcvbufErrors\nUdpLite: 0 0\n"
             ),
         );
-        let line = |(cpu, d): &(u32, u32)| format!("00000010 {d:08x} 00000000 0 0 0 0 0 0 0 0 0 {cpu:08x} 0 0\n");
-        self.put("proc/net/softnet_stat", &softnet.iter().map(line).collect::<String>());
+        self.softnet(&softnet.iter().map(|(cpu, dropped)| (*cpu, *dropped, 17)).collect::<Vec<_>>());
         self.put("proc/vmstat", &format!("nr_free_pages 4\npswpin {n}\npswpout {n}\noom_kill {n}\n"));
         for name in ["cpu", "io", "memory"] {
             self.put(
                 &format!("proc/pressure/{name}"),
-                &format!("some avg10=0.00 avg60=0.00 avg300=0.00 total={n}\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=0\n"),
+                &format!("some avg10=0.00 avg60=0.00 avg300=0.00 total={n}\nfull avg10=0.00 avg60=0.00 avg300=0.00 total={n}\n"),
             );
         }
+    }
+
+    /// `(cpu, dropped, time_squeeze)` for each CPU.
+    fn softnet(&self, cpus: &[(u32, u32, u32)]) {
+        let line = |(cpu, d, t): &(u32, u32, u32)| format!("00000010 {d:08x} {t:08x} 0 0 0 0 0 0 0 0 0 {cpu:08x} 0 0\n");
+        self.put("proc/net/softnet_stat", &cpus.iter().map(line).collect::<String>());
     }
 
     fn collector(&self) -> Collector {
@@ -89,19 +94,23 @@ fn link_change(d: Option<u64>) -> LinkCounters {
     }
 }
 
-/// Every counter of the host has the change `d`, and softnet the change `softnet`.
+/// Every counter of the host has the change `d`, and softnet the change `softnet` (`time_squeeze`: none or 0).
 fn host_change(d: Option<u64>, softnet: Option<u64>) -> HostCounters {
     HostCounters {
         icmp_in_errors: d,
         tcp_retrans: d,
         udp_rcvbuf_errors: d,
         softnet_dropped: softnet,
+        softnet_time_squeeze: softnet.map(|_| 0),
         oom_kills: d,
         swap_in: d,
         swap_out: d,
         cpu_stall_us: d,
         io_stall_us: d,
         memory_stall_us: d,
+        cpu_full_stall_us: d,
+        io_full_stall_us: d,
+        memory_full_stall_us: d,
         ..Default::default()
     }
 }
@@ -166,6 +175,46 @@ fn a_softnet_counter_wraps_at_32_bits_and_a_changed_cpu_set_gives_no_change() {
     assert_eq!(c.read(3 * S).host.softnet_dropped, None, "a CPU went offline");
 }
 
+/// Task 0677, F3: another field than the drops, with the same rules for a wrap and for another set of CPUs.
+#[test]
+fn time_squeeze_wraps_for_each_cpu_and_a_changed_cpu_set_gives_no_change() {
+    let t = Tree::new();
+    let mut c = t.collector();
+    let mut read = |cpus: &[(u32, u32, u32)], secs: u64| {
+        t.softnet(cpus);
+        let r = c.read(secs * S);
+        assert!(r.not_seen.is_empty(), "the file is there: {:?}", r.not_seen);
+        (r.host.softnet_dropped, r.host.softnet_time_squeeze)
+    };
+    assert_eq!(read(&[(0, 7, u32::MAX), (1, 0, 4)], 1), (None, None), "the first read");
+    assert_eq!(read(&[(0, 7, 2), (1, 0, 5)], 2), (Some(0), Some(4)), "3 over the wrap of cpu 0 and 1 of cpu 1");
+    assert_eq!(read(&[(0, 7, 2)], 3), (None, None), "cpu 1 went off");
+    assert_eq!(read(&[(0, 7, 2), (1, 0, 9)], 4), (None, None), "cpu 1 came back");
+    assert_eq!(read(&[(0, 8, 2), (1, 0, 9)], 5), (Some(1), Some(0)), "0 is the answer of the kernel");
+}
+
+/// Task 0677, F5: `full` is another value than `some`, and a kernel without the line gives no value, never 0.
+#[test]
+fn psi_full_is_absent_without_its_line_and_0_only_when_the_kernel_says_0() {
+    let t = Tree::new();
+    let mut c = t.collector();
+    let mut read = |some: u64, full: &str, secs: u64| {
+        t.put("proc/pressure/cpu", &format!("some avg10=0.00 avg60=0.00 avg300=0.00 total={some}\n{full}"));
+        let r = c.read(secs * S);
+        (r.host.cpu_stall_us, r.host.cpu_full_stall_us, r.not_seen)
+    };
+    let full = |total: u64| format!("full avg10=0.00 avg60=0.00 avg300=0.00 total={total}\n");
+    let none = Vec::<String>::new;
+    let missing = || vec!["cpu_full_stall_us".to_string()];
+    assert_eq!(read(10, "", 1), (None, None, missing()), "before Linux 5.13");
+    assert_eq!(read(15, "", 2), (Some(5), None, missing()));
+    assert_eq!(read(15, &full(0), 3), (Some(0), None, none()), "no read before to compare with");
+    assert_eq!(read(18, &full(0), 4), (Some(3), Some(0), none()), "the kernel says 0");
+    assert_eq!(read(20, &full(7), 5), (Some(2), Some(7), none()));
+    assert_eq!(read(21, &full(3), 6), (Some(1), None, none()), "a lower value");
+    assert_eq!(read(21, "full avg10=x total=x\n", 7), (Some(0), None, missing()), "not a number");
+}
+
 #[test]
 fn a_host_without_the_sources_lists_them_as_not_seen() {
     let t = Tree::new();
@@ -175,12 +224,21 @@ fn a_host_without_the_sources_lists_them_as_not_seen() {
     let old_kernel = c.read(2 * S);
     assert_eq!(
         old_kernel.host,
-        HostCounters { cpu_stall_us: None, io_stall_us: None, memory_stall_us: None, ..host_change(Some(0), Some(0)) }
+        HostCounters {
+            cpu_stall_us: None,
+            io_stall_us: None,
+            memory_stall_us: None,
+            cpu_full_stall_us: None,
+            io_full_stall_us: None,
+            memory_full_stall_us: None,
+            ..host_change(Some(0), Some(0))
+        }
     );
-    assert_eq!(old_kernel.not_seen, ["cpu_stall_us", "io_stall_us", "memory_stall_us"]);
+    let psi = ["cpu_stall_us", "io_stall_us", "memory_stall_us", "cpu_full_stall_us", "io_full_stall_us", "memory_full_stall_us"];
+    assert_eq!(old_kernel.not_seen, psi);
     let mut none = Collector::new(Path::new("/nonexistent-lw-root"), vec!["eth0".into()]);
     none.read(S);
     let no_linux = none.read(2 * S);
     assert_eq!(no_linux.host, HostCounters::default());
-    assert_eq!(no_linux.not_seen.len(), 11, "the interface and 10 host sources: {:?}", no_linux.not_seen);
+    assert_eq!(no_linux.not_seen.len(), 15, "the interface and 14 host sources: {:?}", no_linux.not_seen);
 }

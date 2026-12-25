@@ -390,11 +390,14 @@ HostAlertKind = "vpn_up"
 HostAlertKind = "wifi_power_save"
 HostCounters
 HostCounters.core_throttles
+HostCounters.cpu_full_stall_us
 HostCounters.cpu_khz
 HostCounters.cpu_max_khz
 HostCounters.cpu_stall_us
 HostCounters.icmp_in_errors
+HostCounters.io_full_stall_us
 HostCounters.io_stall_us
+HostCounters.memory_full_stall_us
 HostCounters.memory_stall_us
 HostCounters.oom_kills
 HostCounters.package_throttles
@@ -402,6 +405,7 @@ HostCounters.pcie_errors
 HostCounters.power_supplies
 HostCounters.rfkill
 HostCounters.softnet_dropped
+HostCounters.softnet_time_squeeze
 HostCounters.swap_in
 HostCounters.swap_out
 HostCounters.tcp_retrans
