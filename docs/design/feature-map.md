@@ -42,7 +42,7 @@ Platforms: L = Linux, M = macOS, W = Windows. "2nd" = what a second device with 
 | F17 | Is a reading of this adapter good; two devices side by side | [measurer](measurer-quality.md) | 0660, 0661, 0663 to 0666 | accepted | 0660 first; 0664 a real pair | L | `calibrate --pair` |
 | F18 | How often is the verdict right | [fault lab](fault-lab.md) | 0740 to 0746 (0747, 0748 blocked) | accepted (owner 2026-12-23), open | 0740 first | L | level (d), later |
 | F19 | The analysis reads the new data | feature-interaction | 0600, 0599, 0629, 0635, 0637, 0644 to 0646, 0652, 0655 to 0659, 0704 | accepted; paused | the collectors | all | see that file |
-| F20 | Upload test | [upload](upload-test.md) | 0232 | **postponed: not planned** | – | – | – |
+| F20 | Upload test | [upload](upload-test.md) | 0232 (dropped) | **postponed: not planned** | – | – | – |
 | F21 | Packages, images, phone, CVE, web UI rest | – | 0409 to 0411, 0430, 0485, 0537, 0605, 0617 to 0621, 0601 and others | later | #4, #5 | – | – |
 
 ## 2. The conflicts

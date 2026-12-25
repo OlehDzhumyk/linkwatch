@@ -5,7 +5,7 @@ The coordinator took the defaults D1 b, D2 b, D3 a, D4 a, D5 a; the owner may ch
 Scope (owner 2026-12-22): the network, and the hardware as far as it touches the connection. Other host values only when they can disturb a measurement.
 The two earlier specifications start from a question: "which fault does this prove". This one starts from the interfaces of the kernel and of macOS.
 Related: [lan-and-web-collection.md](lan-and-web-collection.md) (rows A1 to F7), [platform-maximum.md](platform-maximum.md) (L1 to L6, M1 to M10, W1 to W10), [ethernet-telemetry.md](ethernet-telemetry.md).
-Dropped task ids in this file: 0653 is now 0685 (L4, built; its rest is in 0847) and 0686 (L5, L6). 0232 is postponed by the owner: no open task has the upload test.
+Dropped task ids in this file: 0653 is now 0685 (L4, built; its rest is in 0847) and 0686 (L5, L6). 0232 is dropped: the owner postponed the upload test (2026-12-23), and no open task has it.
 
 **The main results**
 
@@ -111,13 +111,14 @@ Dropped task ids in this file: 0653 is now 0685 (L4, built; its rest is in 0847)
 | Time and error of our question | collected `dns` (`model.rs`) | planned 0678 | planned 0680 |
 | Class of the server; the server that was used | collected `dns_class`, `dns_used` (`model.rs`) | planned 0678 | planned 0680 |
 | Kind of answer | collected `dns_answer` (`model.rs`) | planned 0678 | planned 0680 |
+| The same question over IPv6; class of its server | collected `dns6`, `dns6_class` (`m/ipv6_fields.rs`) | planned 0678 | planned 0680 |
 | What the answer held (count, TTL, flags) | planned 0672 | planned 0672 | planned 0672 |
 | Invented addresses; a box that answers for each address | planned 0672 | planned 0672 | planned 0672 |
 | DNS servers of the lease | collected `dns` (`m/lease.rs`) | planned 0679 M6 | planned 0681 W10 |
 | Servers that linkwatch leaves out | collected `left_out_ipv6`, `left_out_port` (`m/reader_state.rs`) | planned 0689 V74 | missing, no document |
 | The host uses encrypted DNS, or DNSSEC | planned 0688 V63 | planned 0689 V83 | missing, no document |
 | Cache hits and failed checks of the local resolver | planned 0688 V64 | impossible: no public header found | missing, no document |
-| Site of the public resolver ("another site than before") | planned 0688 V65 | missing V65: 0688 is for Linux | missing, no document |
+| Site of the public resolver ("another site than before") | planned 0688 V65 | missing: no open task for a Mac (0688 is for Linux) | missing, no document |
 | Which resolver the outside world sees | refused: new third party (LW C6) | refused: as Linux | refused: as Linux |
 
 ### 2.6 Transport
@@ -125,7 +126,9 @@ Dropped task ids in this file: 0653 is now 0685 (L4, built; its rest is in 0847)
 | Value | Linux | macOS | Windows |
 |---|---|---|---|
 | Time and error of our TCP connection | collected `tcp` (`model.rs`) | planned 0678 | planned 0680 |
+| The same over IPv6 | collected `tcp6` (`m/ipv6_fields.rs`) | planned 0678 | planned 0680 |
 | RTT and repeats of our own socket, from the kernel | collected `min_rtt_ms`, `rcv_rtt_ms`, `out_of_order` (`m/speed.rs`), `host_ms` (`m/probe.rs`) (speed test; the TCP probe gives only the host part). Repeats: not stored | planned 0679 M9 | planned 0680 W4 |
+| Path MTU, segment size and count of segments of a download, from the kernel | collected `pmtu`, `rcv_mss`, `segments_in` (`m/speed.rs`) | planned 0679 M9 (segment size) | missing, no document |
 | Delay of this host inside a probe | collected `host_ms` (`m/probe.rs`), `host_ms` (`model.rs`) | planned 0689 V81 | missing, no document |
 | Who refused a probe; late answers; TTL | collected `refused` (`m/probe.rs`), `LateReply`, `ReplyTtl` (`m/probe_detail.rs`) | planned 0756 (TTL). The code of late answers is there and waits for 0678. Refusal: not checked (LW section 5) | missing: late answers are possible, refusal not checked (LW section 5) |
 | Which target failed; time of each target | planned 0669 | planned 0669 | planned 0669 |
@@ -176,12 +179,13 @@ Dropped task ids in this file: 0653 is now 0685 (L4, built; its rest is in 0847)
 | Who uses the air (monitor mode) | missing, not planned (0559 is dropped) | refused: raw frames need root | missing, no document |
 | Notices of the radio: beacon loss, packet loss | collected `RadioNoticeEvent` (`m/radio_notice.rs`) | planned 0679 M4 (quality changed) | missing, no document |
 | Access points in range | collected `bssid`, `freq_mhz`, `signal_dbm` (`m/wifi.rs`) | planned 0689 V77 | missing, no document |
+| Security, WPS and protected frames of each access point in range; time since it was seen | collected `security`, `wps`, `pmf`, `seen_ms_ago` (`m/wifi.rs`) | missing: no open task names it | missing, no document |
 | Load that an access point reports | collected `bss_load_stations`, `bss_load_util_255` (`m/wifi.rs`) | impossible: PM 4.2, trap 6 | missing, no document |
 | Beacon interval, 802.11k/v/r, second channel | planned 0673 | planned 0689 V77 | missing, no document |
 | A scan runs: our own, or of another program | collected `scan_active`, `scan_external` (`model.rs`) | planned 0689 V77 | planned 0681 W6 |
 | Disconnect, with the reason | collected `WifiDisconnect` (`m/event_kind.rs`) | impossible: PM 4.5 | refused: needs a capability (PM D4) |
 | A refused connection, with the code | planned 0673 | impossible: no method in CWInterface | missing, no document |
-| Another access point; another channel | collected `Roam`, `ChannelChange` (`m/event_kind.rs`) | planned 0679 M4 (channel); time of a roam: missing V76 | planned 0681 W6 |
+| Another access point; another channel | collected `Roam`, `ChannelChange` (`m/event_kind.rs`) | planned 0679 M4 (channel); time of a roam: planned 0689 V76 | planned 0681 W6 |
 | New width and start notice of a channel switch | planned 0673 | impossible: no method in CWInterface | missing, no document |
 | Codes and roam time of `wpa_supplicant` | collected `auth_status`, `assoc_status`, `roam_ms` (`lw-model/manager_event.rs`) | impossible: no such program | impossible: no such program |
 | Country rules: "world" and "the access point names another country" | planned 0673 | refused: permission (PM 4.4) | missing, no document |
@@ -230,7 +234,7 @@ Dropped task ids in this file: 0653 is now 0685 (L4, built; its rest is in 0847)
 | The same with IPv6 | collected `gw6`, `net6` (`m/ipv6_fields.rs`) | planned 0678 M2 | planned 0680 W3 |
 | Result of the search for the provider hop | planned 0669 | planned 0669 | planned 0669 |
 | Hops of the path | collected `PathTrace` (`m/event_kind.rs`) | planned 0689 V81 | missing, no document |
-| Path MTU | collected `PmtuEvent` (`m/trace.rs`) (level `deep`); each level: planned 0643 | planned 0689 V81 | missing, no document |
+| Path MTU | collected `PmtuEvent` (`m/trace.rs`) (level `deep`), `pmtu` (`m/speed.rs`) (speed test); each level: planned 0643 | planned 0689 V81 | missing, no document |
 | Public address changed; its class | collected `hash`, `class` (`lw-model/public_addr.rs`) | planned 0689 V81 | missing, no document |
 | Kind of NAT: does each target get another port | missing V55, not planned (D1) | missing V55, not planned (D1) | missing V55, not planned (D1) |
 | Speed, download | collected `mbps` (`m/speed.rs`) | planned 0689 V81 | missing, no document |
@@ -258,7 +262,7 @@ Dropped task ids in this file: 0653 is now 0685 (L4, built; its rest is in 0847)
 | CPU slowed down by heat | collected `core_throttles`, `package_throttles` (`m/run_counters.rs`) | planned 0679 M5 | planned 0681 W8 |
 | linkwatch itself: CPU time, time in the queue | planned 0684 V25 | planned 0689 V78 | missing, no document |
 | A tick came late | collected `overrun` (`model.rs`) | planned 0678 | planned 0680 |
-| This is a virtual machine | planned 0684 V27 | missing V27: 0684 is for Linux | missing V27: 0684 is for Linux |
+| This is a virtual machine | planned 0684 V27 | missing: no open task for a Mac (0684 is for Linux) | missing: no open task for Windows (0684 is for Linux) |
 
 ### 2.12 Memory
 
@@ -338,14 +342,14 @@ A slow disk can delay the records. It cannot change the network. So this group i
 <!-- counts:begin -->
 ### 2.19 Counts
 
-Rows: 209. A cell with two states counts as its first one. "Root only" counts as impossible, "possible" as refused.
+Rows: 213. A cell with two states counts as its first one. "Root only" counts as impossible, "possible" as refused.
 
 | | Linux | macOS | Windows |
 |---|---|---|---|
-| collected | 123 | 0 | 0 |
-| planned | 71 | 124 | 53 |
-| missing | 3 | 8 | 4 |
-| missing, no document | 0 | 0 | 125 |
+| collected | 127 | 0 | 0 |
+| planned | 71 | 127 | 55 |
+| missing | 3 | 9 | 4 |
+| missing, no document | 0 | 0 | 127 |
 | impossible | 1 | 57 | 11 |
 | refused | 11 | 20 | 16 |
 
@@ -492,7 +496,7 @@ The kernel is one gate. `deploy/linkwatch.service` is the second one. A reader t
 | V78 | Load of each CPU, load average, swap, linkwatch itself (CPU, queue, memory) | `host_processor_info`, `vm.loadavg`, `vm.swapusage`, `proc_pid_rusage` | none (Mac: ran) | 12.2 µs and 2.5 µs (Mac) | 1.0 MB | None | S | 0689 |
 | V79 | Low Power Mode; battery level; correction of the clock rate | `lowPowerModeEnabled`; `IOPSCopyPowerSourcesInfo`; `ntp_adjtime` | none (`ntp_adjtime` ran; the rest: header) | not measured | on a change: ~0 | A number | XS | 0689 |
 | V80 | Free space; waiting time and errors of the disk | `statvfs`; `IOBlockStorageDriver` statistics (`IOBlockStorageDriver.h`) | none (Mac: keys present) | not measured | each 60 s: 0.08 MB | None | XS | 0689 |
-| V81 | **Readers that need no Linux interface:** UPnP of the router, path trace, path MTU, public address, speed test, kernel time of a probe. Later also 0232, 0233 and 0234 | The present crates `lw-router`, `lw-speed`, `sense/probe` | none; the local network rule of macOS (PM 4.4) | as on Linux | as on Linux | as on Linux | M | 0689. **No task says today if the Mac runs them** |
+| V81 | **Readers that need no Linux interface:** UPnP of the router, path trace, path MTU, public address, speed test, kernel time of a probe. Later also 0233 and 0234 (0232 is dropped) | The present crates `lw-router`, `lw-speed`, `sense/probe` | none; the local network rule of macOS (PM 4.4) | as on Linux | as on Linux | as on Linux | M | 0689. **No task says today if the Mac runs them** |
 | V82 | Cable: EEE and flow control are on | `SIOCGIFMEDIA`, flags `IFM_EEE`, `IFM_FLOW` (`net/if_media.h`) | none; not checked: no cable adapter | free with M1 | on a change: ~0 | None | XS | 0757 |
 | V83 | Captive portal, metered connection, proxy (yes or no), encrypted DNS | `NWPath` `isExpensive`, `isConstrained`; `SCDynamicStoreCopyProxies`. Portal and encrypted DNS: no public source found yet | none stated; not checked | pushed | on a change: ~0 | A class | S | 0689 |
 | V84 | Adapter, driver, kernel and firmware version, as 0662; USB adapter: speed and version | `kern.osrelease`; IOKit registry of the adapter | none stated; not checked | on a change | ~0 | No serial number | XS | 0689 |

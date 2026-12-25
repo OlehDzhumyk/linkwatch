@@ -6,7 +6,7 @@ The full list of values, also those without a question: [collection-inventory.md
 Marks: [S1]..[S16] are web sources (section 10), all read on 2026-12-22. "Kernel" is the Linux source, read on the same day.
 "Estimate" is a calculated value, not a measurement. "Not checked" means that nobody looked.
 Code paths start in `crates/`. `sense/` is `crates/lw-sense/src/`, `run/` is `crates/lw-run/src/`.
-Dropped task ids in this file: 0230 is now 0670 to 0674 (proof: 0755); 0231 is now 0674 and 0675 (proof: 0755); 0653 is now 0685 and 0686; 0232 is postponed.
+Dropped task ids in this file: 0230 is now 0670 to 0674 (proof: 0755); 0231 is now 0674 and 0675 (proof: 0755); 0653 is now 0685 and 0686; 0232 is dropped (the owner postponed the upload test).
 
 **The main result.** The greatest loss is not a missing new probe. It is the detail of the probes that run today.
 When a router answers "no route", the session stores `timeout`. When an answer comes after 900 ms, the session stores `timeout`.
