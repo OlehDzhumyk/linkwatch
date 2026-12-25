@@ -380,8 +380,16 @@ fn a_guest_keeps_the_interface_names_the_source_codes_and_the_router_states() {
     let usual = [
         Record::Host(power_save_of(["wlo1", "wlx00c0ca123456", "eth0:1"])),
         Record::Counters(not_seen_of(["rfkill", "wlx00c0ca123456:duplex", "eth0.7:pcie_errors"])),
-        // Task 0668: a count.
-        Record::Counters(crate::model::RunCounters { echo_wrong_token: Some(4), ..Default::default() }),
+        // Task 0668: counts, and a target by its place in the config.
+        Record::Counters(crate::model::RunCounters { echo_wrong_token: Some(4), echo_late_unwatched: Some(9), ..Default::default() }),
+        Record::Event(EventKind::LateReply(crate::model::LateReply {
+            iface: "wlo1".into(),
+            probe: crate::model::EchoKind::Internet,
+            index: 2,
+            tick: chrono::DateTime::UNIX_EPOCH,
+            rtt_ms: 1312.5,
+            left_out: Some(7),
+        })),
         // Task 0667: codes and counts; a guest sees what was not read.
         Record::Event(EventKind::ReaderState(crate::model::ReaderStateEvent {
             reader: crate::model::ReaderName::DnsServers,

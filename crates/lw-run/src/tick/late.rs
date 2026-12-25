@@ -1,10 +1,16 @@
 //! The echo sockets of the tick loop, IPv4 and IPv6, with the detail that only a probe of the tick keeps (task 0668,
-//! collect only). The results are those of the plain probes, and nothing here waits.
+//! collect only). The results are those of the plain probes.
+//!
+//! An echo without an answer at its time limit goes to a task of its own, which waits [`LATE_WINDOW`] more. The tick never
+//! waits for it: it takes what is ready. The tasks end with the [`TickNet`], so a stop or a new session waits for none.
 
 use super::echo4::Echo4;
+use super::limits::{LATE_SOCKETS, LATE_WINDOW};
 use crate::Ctx;
-use crate::model::{ProbeResult, ReaderName};
+use crate::clock::mono_ns;
+use crate::model::{LateReply, ProbeResult, ReaderName};
 use crate::reader_state::source_read;
+use chrono::{DateTime, Utc};
 use lw_sense::probe::dns6::Dns6Reply;
 use lw_sense::probe::late::EchoAt;
 use lw_sense::probe::v6::{Kernel, Net6};
@@ -12,20 +18,59 @@ use lw_sense::probe::{Echoed, icmp, icmp6};
 use std::future::Future;
 use std::io::ErrorKind;
 use std::net::{IpAddr, Ipv6Addr, SocketAddrV6};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
+use tokio::task::JoinSet;
 
-/// Real sockets, and what the echoes of the tick said.
+mod keeper;
+#[cfg(test)]
+mod tests;
+use keeper::Keeper;
+
+/// The echoes whose late answer nobody waited for, since the counters took them: [`LATE_SOCKETS`] sockets waited already.
+pub(crate) static LATE_UNWATCHED: AtomicU64 = AtomicU64::new(0);
+
+/// Real sockets, and what the echoes said beside their results.
 #[derive(Default)]
 pub(super) struct TickNet {
     said: Mutex<Said>,
 }
 
-/// What the echoes of one tick said beside their results.
 #[derive(Default)]
 struct Said {
-    /// Whether the kernel gives the ICMP errors; a refusal of one socket is kept. `None`: no echo was sent.
+    /// The start of the tick.
+    tick: DateTime<Utc>,
+    /// Whether the kernel gives the ICMP errors in this tick; a refusal of one socket is kept. `None`: no echo was sent.
     errors: Option<Result<(), ErrorKind>>,
+    /// The waits for a late answer; each one ends after [`LATE_WINDOW`]. A drop ends them all.
+    waits: JoinSet<Option<LateReply>>,
+    /// The late answers since the end of the last tick.
+    replies: Vec<LateReply>,
+    keeper: Keeper,
+}
+
+impl Said {
+    /// Takes the waits that ended.
+    fn reap(&mut self) {
+        while let Some(done) = self.waits.try_join_next() {
+            self.replies.extend(done.ok().flatten());
+        }
+    }
+
+    /// Waits for the answer to an echo in a task of its own, when there is a place.
+    fn wait_for(&mut self, iface: &str, at: EchoAt, answer: impl Future<Output = Option<f64>> + Send + 'static) {
+        self.reap();
+        if self.waits.len() >= LATE_SOCKETS {
+            LATE_UNWATCHED.fetch_add(1, Ordering::Relaxed);
+            return;
+        }
+        let (iface, tick) = (iface.to_string(), self.tick);
+        self.waits.spawn(async move {
+            let rtt_ms = answer.await?;
+            Some(LateReply { iface, probe: at.probe, index: at.index, tick, rtt_ms, left_out: None })
+        });
+    }
 }
 
 impl TickNet {
@@ -33,10 +78,26 @@ impl TickNet {
         self.said.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn keep(&self, e: Echoed) -> ProbeResult {
+    fn keep(&self, iface: &str, at: EchoAt, e: Echoed) -> ProbeResult {
         let mut said = self.said();
         said.errors = worst(said.errors, e.errors);
+        if let Some(w) = e.waiting {
+            said.wait_for(iface, at, w.answer(LATE_WINDOW));
+        }
         e.result
+    }
+
+    /// Stores the late answers that are here.
+    fn store_replies(&self, ctx: &Ctx) {
+        let mut said = self.said();
+        said.reap();
+        let now = mono_ns();
+        ctx.emit_all(said.keeper.due(now));
+        for reply in std::mem::take(&mut said.replies) {
+            if let Some(ev) = said.keeper.late(reply, now) {
+                ctx.emit(ev);
+            }
+        }
     }
 }
 
@@ -54,14 +115,24 @@ impl Echo4 for TickNet {
     }
 
     async fn echo4_at(&self, iface: &str, dst: IpAddr, timeout: Duration, at: EchoAt) -> ProbeResult {
-        self.keep(icmp::ping_in_tick(iface, dst, timeout, at).await)
+        self.keep(iface, at, icmp::ping_in_tick(iface, dst, timeout, at).await)
+    }
+
+    fn start_of_tick(&self, at: DateTime<Utc>) {
+        self.said().tick = at;
     }
 
     fn end_of_tick(&self, ctx: &Ctx) {
-        let said = std::mem::take(&mut *self.said());
-        if let Some(r) = said.errors {
+        let errors = self.said().errors.take();
+        if let Some(r) = errors {
             ctx.note_read(ReaderName::EchoErrors, None, source_read(cfg!(target_os = "linux"), r.map_err(Into::into)));
         }
+        self.store_replies(ctx);
+    }
+
+    fn end_of_run(&self, ctx: &Ctx) {
+        self.store_replies(ctx);
+        ctx.emit_all(self.said().keeper.flush());
     }
 }
 
@@ -71,7 +142,7 @@ impl Net6 for TickNet {
     }
 
     async fn echo_at(&self, iface: &str, dst: Ipv6Addr, timeout: Duration, at: EchoAt) -> ProbeResult {
-        self.keep(icmp6::ping_in_tick(iface, dst, timeout, at).await)
+        self.keep(iface, at, icmp6::ping_in_tick(iface, dst, timeout, at).await)
     }
 
     fn connect(&self, iface: &str, dst: SocketAddrV6, timeout: Duration) -> impl Future<Output = ProbeResult> + Send {
@@ -82,7 +153,3 @@ impl Net6 for TickNet {
         Kernel.aaaa(iface, server, name, timeout)
     }
 }
-
-#[cfg(test)]
-#[path = "late_tests.rs"]
-mod tests;

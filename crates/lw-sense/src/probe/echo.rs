@@ -24,7 +24,7 @@
 //! An echo of the tick ([`echo_in_tick`]) reads the ICMP errors for it too, and stores who sent one. They change no
 //! result ([`super::icmp::refusal`]).
 
-use super::late::EchoAt;
+use super::late::{EchoAt, Waiting, slept_ns};
 use super::stamp::Stamps;
 use super::v6::{Stage, code_at};
 use super::{err_code, ms};
@@ -56,11 +56,13 @@ pub struct Echoed {
     pub result: ProbeResult,
     /// Whether the kernel gives the ICMP errors of this echo; `None`: no echo was sent, so nobody asked.
     pub errors: Option<Result<(), io::ErrorKind>>,
+    /// The echo left this host and its time limit passed without an answer: an answer can still come.
+    pub waiting: Option<Waiting>,
 }
 
 impl Echoed {
     pub(super) fn not_sent(code: &'static str) -> Self {
-        Self { result: ProbeResult::fail(code), errors: None }
+        Self { result: ProbeResult::fail(code), errors: None, waiting: None }
     }
 }
 
@@ -73,29 +75,44 @@ pub(super) async fn echo(sock: Socket, pkt: &[u8], deadline: Instant, is_ours: i
 
 async fn echo_with(mut stamps: Stamps, sock: Socket, pkt: &[u8], deadline: Instant, is_ours: impl Fn(&[u8]) -> bool) -> ProbeResult {
     match UdpSocket::from_std(sock.into()) {
-        Ok(sock) => echo_on(&mut stamps, &sock, pkt, deadline, is_ours).await,
+        Ok(sock) => echo_on(&mut stamps, &sock, pkt, deadline, &is_ours).await.0,
         Err(e) => ProbeResult::fail(err_code(&e, "socket_failed")),
     }
 }
 
 /// As [`echo`], with the refusal; `at`: which echo of the tick it is.
-pub(super) async fn echo_in_tick(sock: Socket, pkt: &[u8], deadline: Instant, is_ours: impl Fn(&[u8]) -> bool, at: EchoAt) -> Echoed {
+pub(super) async fn echo_in_tick(
+    sock: Socket,
+    pkt: &[u8],
+    deadline: Instant,
+    is_ours: impl Fn(&[u8]) -> bool + Send + Sync + 'static,
+    at: EchoAt,
+) -> Echoed {
     let (mut stamps, errors) = Stamps::ask_all(&sock);
     let sock = match UdpSocket::from_std(sock.into()) {
         Ok(s) => s,
         Err(e) => return Echoed::not_sent(err_code(&e, "socket_failed")),
     };
-    let result = echo_on(&mut stamps, &sock, pkt, deadline, is_ours).await;
+    let (begin, slept_ns) = (Instant::now(), slept_ns());
+    let (result, can_come) = echo_on(&mut stamps, &sock, pkt, deadline, &is_ours).await;
     let refused = stamps.refused(&sock, &at.hops);
-    Echoed { result: ProbeResult { refused, ..result }, errors: Some(errors) }
+    let waiting = can_come.then(|| Waiting { sock, stamps, is_ours: Box::new(is_ours), begin, slept_ns });
+    Echoed { result: ProbeResult { refused, ..result }, errors: Some(errors), waiting }
 }
 
-async fn echo_on(stamps: &mut Stamps, sock: &UdpSocket, pkt: &[u8], deadline: Instant, is_ours: impl Fn(&[u8]) -> bool) -> ProbeResult {
+/// The result, and whether an answer can still come: the echo left this host, and only its time limit ended it.
+async fn echo_on(
+    stamps: &mut Stamps,
+    sock: &UdpSocket,
+    pkt: &[u8],
+    deadline: Instant,
+    is_ours: &impl Fn(&[u8]) -> bool,
+) -> (ProbeResult, bool) {
     let (begin, start) = (Instant::now(), SystemTime::now());
     match timeout_at(deadline, sock.send(pkt)).await {
         Ok(Ok(_)) => {}
-        Ok(Err(e)) => return ProbeResult::fail(code_at(Stage::Send, &e)),
-        Err(_) => return ProbeResult::fail("timeout"),
+        Ok(Err(e)) => return (ProbeResult::fail(code_at(Stage::Send, &e)), false),
+        Err(_) => return (ProbeResult::fail("timeout"), false),
     }
     let sent = SystemTime::now();
     let mut buf = [0u8; 256];
@@ -106,12 +123,12 @@ async fn echo_on(stamps: &mut Stamps, sock: &UdpSocket, pkt: &[u8], deadline: In
                     let (read, rtt) = (SystemTime::now(), begin.elapsed());
                     let send_stamp = stamps.sent(sock);
                     let host_ms = Readings { rtt, start, sent, read, send_stamp, reply_stamp: p.stamp }.host_ms();
-                    return ProbeResult { host_ms, ..ProbeResult::ok(ms(rtt)) };
+                    return (ProbeResult { host_ms, ..ProbeResult::ok(ms(rtt)) }, false);
                 }
                 WRONG_TOKENS.fetch_add(1, Ordering::Relaxed);
             }
-            Ok(Err(e)) => return ProbeResult::fail(code_at(Stage::Recv, &e)),
-            Err(_) => return ProbeResult::fail("timeout"),
+            Ok(Err(e)) => return (ProbeResult::fail(code_at(Stage::Recv, &e)), false),
+            Err(_) => return (ProbeResult::fail("timeout"), true),
         }
     }
 }

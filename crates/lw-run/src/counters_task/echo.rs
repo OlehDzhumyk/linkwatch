@@ -2,12 +2,14 @@
 //! what came since the line before.
 
 use crate::model::RunCounters;
+use crate::tick::LATE_UNWATCHED;
 use lw_sense::probe::WRONG_TOKENS;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 /// Puts the counts since the call before into `counters`; 0 is absent.
 pub(super) fn add(counters: &mut RunCounters) {
     counters.echo_wrong_token = taken(&WRONG_TOKENS);
+    counters.echo_late_unwatched = taken(&LATE_UNWATCHED);
 }
 
 fn taken(count: &AtomicU64) -> Option<u64> {
@@ -18,17 +20,17 @@ fn taken(count: &AtomicU64) -> Option<u64> {
 mod tests {
     use super::*;
 
-    /// Task 0668: each line has the answers since the line before, and a line without one has no field.
+    /// Task 0668: each line has what came since the line before, and a line without one has no field.
     #[test]
-    fn each_line_takes_the_wrong_answers_since_the_line_before() {
-        WRONG_TOKENS.store(0, Ordering::Relaxed);
+    fn each_line_takes_the_counts_since_the_line_before() {
         let line = || {
             let mut c = RunCounters::default();
             add(&mut c);
-            c.echo_wrong_token
+            (c.echo_wrong_token, c.echo_late_unwatched)
         };
-        assert_eq!(line(), None);
+        line(); // What other tests of this process counted.
         WRONG_TOKENS.fetch_add(3, Ordering::Relaxed);
-        assert_eq!((line(), line()), (Some(3), None));
+        LATE_UNWATCHED.fetch_add(5, Ordering::Relaxed);
+        assert_eq!((line(), line()), ((Some(3), Some(5)), (None, None)));
     }
 }

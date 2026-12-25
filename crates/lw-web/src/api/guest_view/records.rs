@@ -258,7 +258,7 @@ fn strip_host(h: &mut HostSample) {
 
 /// The changes stay, a raw total goes. `not_seen` is a list of free texts: an entry that holds an address goes.
 fn strip_counters(c: &mut RunCounters) {
-    let RunCounters { secs: _, links, host, packets, sockets, tcp_settings, echo_wrong_token: _, not_seen } = c;
+    let RunCounters { secs: _, links, host, packets, sockets, tcp_settings, echo_wrong_token: _, echo_late_unwatched: _, not_seen } = c;
     for LinkCounters {
         iface: _,
         carrier_changes: _,

@@ -3,6 +3,7 @@
 //! wants (task 0500). IPv6 has its own seam: [`lw_sense::probe::v6::Net6`]. The run uses [`TickNet`].
 
 use super::*;
+use crate::model::EchoKind;
 use lw_sense::probe::late::{EchoAt, Hops};
 use std::future::Future;
 use std::net::IpAddr;
@@ -17,8 +18,14 @@ pub(crate) trait Echo4: Sync {
         self.echo4(iface, dst, timeout)
     }
 
-    /// Says what the echoes of the tick gave beside their results. Called one time after the probes of a tick. Does not wait.
+    /// A tick starts at the wall time `at`, which is `t` of its samples.
+    fn start_of_tick(&self, _at: chrono::DateTime<chrono::Utc>) {}
+
+    /// Says what the echoes gave beside their results. Called one time after the probes of a tick. Does not wait.
     fn end_of_tick(&self, _ctx: &Ctx) {}
+
+    /// Says what is left when the tick loop stops. Does not wait.
+    fn end_of_run(&self, _ctx: &Ctx) {}
 }
 
 impl Echo4 for probe::v6::Kernel {
@@ -65,20 +72,22 @@ pub(super) async fn probe_v4<N: Echo4>(net: &N, cfg: Arc<Config>, plan: TickPlan
     if !usable {
         return Probed { s, dns_ans: None, slowest_rtt_ms: None, router_try: None };
     }
-    let at = EchoAt { hops: Hops { gateway: gw_target, isp_hop: isp.map(Into::into) } };
+    let hops = Hops { gateway: gw_target, isp_hop: isp.map(Into::into) };
     let gw_f = async {
         match gw_target {
-            Some(g) => Some(net.echo4_at(&iface, g, timeout, at).await),
+            Some(g) => Some(net.echo4_at(&iface, g, timeout, EchoAt::new(EchoKind::Gw, 0, hops)).await),
             None => None,
         }
     };
     let isp_f = async {
         match isp {
-            Some(h) => Some(net.echo4_at(&iface, h.into(), timeout, at).await),
+            Some(h) => Some(net.echo4_at(&iface, h.into(), timeout, EchoAt::new(EchoKind::Isp, 0, hops)).await),
             None => None,
         }
     };
-    let net_f = futures::future::join_all(t.internet.iter().map(|ip| net.echo4_at(&iface, *ip, timeout, at)));
+    let net_f = futures::future::join_all(
+        t.internet.iter().enumerate().map(|(n, ip)| net.echo4_at(&iface, *ip, timeout, EchoAt::new(EchoKind::Internet, n, hops))),
+    );
     let tcp_f = async {
         if do_tcp && !t.tcp.is_empty() {
             Some(futures::future::join_all(t.tcp.iter().map(|a| probe::tcp::connect(&iface, *a, timeout))).await)

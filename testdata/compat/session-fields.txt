@@ -9,6 +9,7 @@ channel_load.noise_dbm
 channel_load.rx_pct
 channel_load.tx_pct
 counters
+counters.echo_late_unwatched
 counters.echo_wrong_token
 counters.host
 counters.host.core_throttles
@@ -528,6 +529,13 @@ event.evidence_level.level
 event.evidence_level.not_met
 event.evidence_level.until
 event.evidence_level.why
+event.late_reply
+event.late_reply.iface
+event.late_reply.index
+event.late_reply.left_out
+event.late_reply.probe
+event.late_reply.rtt_ms
+event.late_reply.tick
 event.path_trace
 event.path_trace.duration_ms
 event.path_trace.error

@@ -1,7 +1,7 @@
 //! The echo and its kernel time stamps on real sockets of the loopback interface. UDP, not ICMP: the
 //! CI container refuses ping sockets. The option, the stamps and this code are the same for both.
 
-use crate::model::{ProbeRefusal, RefusedBy};
+use crate::model::{EchoKind, ProbeRefusal, RefusedBy};
 use crate::probe::KeepOn;
 use crate::probe::echo::*;
 use nix::sys::socket::{TimestampingFlag, setsockopt, sockopt};
@@ -188,7 +188,7 @@ async fn an_icmp_error_before_the_send_stamp_does_not_hide_it() {
 
 /// Task 0668: an echo of the tick over UDP, and what it said beside the result.
 async fn in_tick(sock: Socket, wait: Duration) -> Echoed {
-    let at = EchoAt { hops: Default::default() };
+    let at = EchoAt::new(EchoKind::Gw, 0, Default::default());
     echo_in_tick(sock, PING, deadline_after(wait), |p| p == PONG, at).await
 }
 
@@ -252,6 +252,78 @@ async fn an_answer_to_another_echo_is_counted() {
     assert!(r.ok, "{r:?}");
     // The other tests of this process can count too.
     assert!(WRONG_TOKENS.load(Ordering::Relaxed) - before >= 3);
+}
+
+/// A peer on `ip` and the echo that it did not answer in time: the socket is still open.
+async fn unanswered(ip: IpAddr) -> (UdpSocket, SocketAddr, Waiting) {
+    let peer = UdpSocket::bind((ip, 0)).await.unwrap();
+    let r = in_tick(socket_to(peer.local_addr().unwrap()), Duration::from_millis(30)).await;
+    assert_eq!(r.result, ProbeResult::fail("timeout"));
+    let (_, from) = peer.recv_from(&mut [0u8; 32]).await.unwrap();
+    (peer, from, r.waiting.expect("an echo without an answer waits"))
+}
+
+/// Task 0668, A2: the answer after the time limit is late, not lost. Its RTT counts from the send, so it is over the
+/// limit. A packet of another echo does not end the wait.
+#[tokio::test]
+async fn an_answer_after_the_time_limit_is_a_late_one() {
+    for ip in [V4, V6] {
+        let (peer, to, waiting) = unanswered(ip).await;
+        let answer = async {
+            wait(DELAY).await;
+            peer.send_to(b"another echo", to).await.unwrap();
+            at_once(peer, to).await;
+        };
+        let rtt = tokio::join!(waiting.answer(Duration::from_secs(3)), answer).0.expect("a late answer");
+        assert!(rtt >= 30.0 + SEEN_MS, "{ip}: {rtt} ms");
+    }
+}
+
+#[tokio::test]
+async fn a_wait_ends_at_its_limit_or_after_a_sleep_of_the_host() {
+    let (_peer, _, waiting) = unanswered(V4).await;
+    let begin = Instant::now();
+    assert_eq!(waiting.answer(Duration::from_millis(50)).await, None, "nobody answers");
+    assert!(begin.elapsed() >= Duration::from_millis(50));
+    // The answer is here, but the host slept between the send and the answer.
+    let (peer, to, waiting) = unanswered(V4).await;
+    at_once(peer, to).await;
+    let slept = Waiting { slept_ns: waiting.slept_ns + 1_000_000_000, ..waiting };
+    assert_eq!(slept.answer(Duration::from_secs(3)).await, None);
+}
+
+/// A flood of packets of others ends the wait: it does not hold the task for its whole time.
+#[tokio::test]
+async fn a_flood_ends_the_wait() {
+    let (peer, to, waiting) = unanswered(V4).await;
+    let flood = async {
+        for _ in 0..70 {
+            peer.send_to(b"another echo", to).await.unwrap();
+        }
+    };
+    let begin = Instant::now();
+    assert_eq!(tokio::join!(waiting.answer(Duration::from_secs(20)), flood).0, None);
+    assert!(begin.elapsed() < Duration::from_secs(10), "{:?}", begin.elapsed());
+}
+
+/// Only an echo that left this host and has no answer waits: not an answered, a refused or an unsent one.
+#[tokio::test]
+async fn an_echo_that_ended_does_not_wait() {
+    let peer = UdpSocket::bind((V4, 0)).await.unwrap();
+    let sock = socket_to(peer.local_addr().unwrap());
+    let answered = async {
+        let (_, from) = peer.recv_from(&mut [0u8; 32]).await.unwrap();
+        at_once(peer, from).await;
+    };
+    let r = tokio::join!(in_tick(sock, Duration::from_secs(2)), answered).0;
+    assert!(r.result.ok && r.waiting.is_none(), "{r:?}");
+    let closed = UdpSocket::bind((V4, 0)).await.unwrap().local_addr().unwrap();
+    let r = in_tick(socket_to(closed), Duration::from_secs(2)).await;
+    assert!(r.result.err.as_deref() == Some("refused") && r.waiting.is_none(), "{r:?}");
+    let not_connected = Socket::new(Domain::IPV4, Type::DGRAM, None).unwrap();
+    not_connected.set_nonblocking(true).unwrap();
+    let r = in_tick(not_connected, Duration::from_secs(2)).await;
+    assert!(!r.result.ok && r.waiting.is_none(), "{r:?}");
 }
 
 /// CPU time of this thread (ns) and the times it slept, from the kernel.

@@ -282,7 +282,7 @@ fn lan(ts: DateTime<Utc>, l: &LanSample) -> Value {
 }
 
 fn counters(ts: DateTime<Utc>, c: &RunCounters) -> Value {
-    let RunCounters { secs, links, host, packets, sockets, tcp_settings, echo_wrong_token, not_seen } = c;
+    let RunCounters { secs, links, host, packets, sockets, tcp_settings, echo_wrong_token, echo_late_unwatched, not_seen } = c;
     let ifaces: Vec<&str> = links.iter().map(|l| l.iface.as_str()).collect();
     let not_seen: Vec<String> = not_seen.iter().map(|text| codes::not_seen(text, &ifaces)).collect();
     let links: Vec<Value> = links.iter().map(link_counters).collect();
@@ -296,6 +296,7 @@ fn counters(ts: DateTime<Utc>, c: &RunCounters) -> Value {
         .put("sockets", sockets.as_deref().map(socket_levels))
         .put("tcp_settings", tcp_settings.as_deref().map(tcp_settings_part))
         .put("echo_wrong_token", echo_wrong_token)
+        .put("echo_late_unwatched", echo_late_unwatched)
         // The sources that this read could not see, as codes. Absent: each source was seen. In a
         // bundle from an older version: not known.
         .put("not_seen", (!not_seen.is_empty()).then_some(not_seen))

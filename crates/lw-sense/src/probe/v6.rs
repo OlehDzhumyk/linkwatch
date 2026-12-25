@@ -15,7 +15,7 @@ use super::dns6::Dns6Reply;
 use super::late::{EchoAt, Hops};
 /// The local-error rule is one for both families (task 0500): [`super::is_local_error`].
 pub use super::{counts_as_loss, failed_locally, is_local_error};
-use crate::model::ProbeResult;
+use crate::model::{EchoKind, ProbeResult};
 use std::future::Future;
 use std::net::{Ipv6Addr, SocketAddrV6};
 use std::time::Duration;
@@ -157,14 +157,15 @@ pub async fn round<N: Net6>(net: &N, mode: Ipv6Mode, iface: &str, plan: &Plan6<'
         return None;
     }
     let t = plan.timeout;
-    let at = EchoAt { hops: Hops { gateway: plan.gateway6.map(Into::into), isp_hop: None } };
+    let hops = Hops { gateway: plan.gateway6.map(Into::into), isp_hop: None };
     let gw = async {
         match plan.gateway6 {
-            Some(g) => Some(net.echo_at(iface, g, t, at).await),
+            Some(g) => Some(net.echo_at(iface, g, t, EchoAt::new(EchoKind::Gw6, 0, hops)).await),
             None => None,
         }
     };
-    let internet = join_all(plan.internet6.iter().map(|ip| net.echo_at(iface, *ip, t, at)));
+    let internet =
+        join_all(plan.internet6.iter().enumerate().map(|(n, ip)| net.echo_at(iface, *ip, t, EchoAt::new(EchoKind::Internet6, n, hops))));
     let tcp = join_all(plan.tcp6.iter().map(|a| net.connect(iface, *a, t)));
     let dns = async {
         match plan.dns6 {

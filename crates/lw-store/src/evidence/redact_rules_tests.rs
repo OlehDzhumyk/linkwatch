@@ -209,6 +209,21 @@ fn a_bundle_has_the_refusal_of_a_probe_and_the_wrong_answers() {
         "err": "timeout", "refused": {"by": ADDR, "icmp_type": 3, "code": 1}}, "net": {"ok": 0, "of": 3}, "rx_delta": null,
         "tx_delta": null, "state": "ok", "speedtest_active": false, "overrun": false});
     assert_eq!(bundled(newer)["gw"]["refused"]["by"], json!("other"));
-    let counters = json!({"type": "counters", "secs": 10.0, "links": [], "host": {}, "echo_wrong_token": 4});
-    assert_eq!(bundled(counters)["echo_wrong_token"], json!(4));
+    let counters = json!({"type": "counters", "secs": 10.0, "links": [], "host": {}, "echo_wrong_token": 4,
+        "echo_late_unwatched": 9});
+    let got = bundled(counters);
+    assert_eq!((&got["echo_wrong_token"], &got["echo_late_unwatched"]), (&json!(4), &json!(9)));
+}
+
+/// Task 0668: the detail of an echo is numbers and a place in the config, so the bundle has each field.
+#[test]
+fn a_bundle_has_the_echo_events_whole() {
+    let rows = [json!({"kind": "late_reply", "iface": "wlo1", "probe": "internet6", "index": 2, "tick": "2026-03-01T11:59:58Z",
+        "rtt_ms": 1312.5, "left_out": 7})];
+    for event in rows {
+        let mut want = event.clone();
+        (want["type"], want["ts"]) = (want["kind"].take(), TS.into());
+        want.as_object_mut().unwrap().remove("kind");
+        assert_eq!(bundled(event), want);
+    }
 }

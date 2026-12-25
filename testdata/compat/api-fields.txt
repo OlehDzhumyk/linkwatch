@@ -2,6 +2,20 @@
 # Test: crates/lw-web/src/api/compat_tests.rs. Add one line for a new field.
 # A line leaves this file only with an owner decision.
 AdapterExtra
+LateReply
+LateReply.iface
+LateReply.index
+LateReply.left_out
+LateReply.probe
+LateReply.rtt_ms
+LateReply.tick
+EchoKind
+EchoKind = "gw"
+EchoKind = "gw6"
+EchoKind = "internet"
+EchoKind = "internet6"
+EchoKind = "isp"
+EchoKind = "other"
 RefusedBy
 RefusedBy = "gateway"
 RefusedBy = "isp_hop"
@@ -1035,6 +1049,7 @@ RouterSample.wan_tx_mbps
 RouterSample.wan_tx_pkts
 RouterSample.wan_tx_pps
 RunCounters
+RunCounters.echo_late_unwatched
 RunCounters.echo_wrong_token
 RunCounters.host
 RunCounters.links
@@ -1580,6 +1595,8 @@ LogTemplate = "usb_disconnect"
 LogTemplate = "usb_reset"
 EventKind(kind="evidence_level") & EvidenceLevelEvent
 EventKind(kind="evidence_level").kind
+EventKind(kind="late_reply") & LateReply
+EventKind(kind="late_reply").kind
 EvidenceLevel
 EvidenceLevel = "basic"
 EvidenceLevel = "deep"

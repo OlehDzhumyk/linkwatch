@@ -33,6 +33,11 @@ tcp_settings?: TcpSettings,
  */
 echo_wrong_token?: number, 
 /**
+ * Echoes of the tick without an answer in time whose late answer nobody waited for, since the line before: 64 sockets
+ * of this program waited already (task 0668). For these, no `late_reply` says nothing. Absent: none, or an older version.
+ */
+echo_late_unwatched?: number, 
+/**
  * The sources that this read did not see: no file, no permission, not Linux. `<source>` for
  * the host, `<iface>:<source>` for a path. Not seen is unknown, never good. For the counters of
  * `packets` also: the source was read, but its change is not known (a lower value than before, or

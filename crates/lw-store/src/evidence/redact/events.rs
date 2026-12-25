@@ -4,9 +4,9 @@
 
 use super::{Obj, Redactor, Section, codes, link};
 use crate::model::{
-    DhcpLeaseEvent, EventKind, EvidenceLevelEvent, HopClass, LeaseHost, LeaseInfo, LogFact, ManagerEvent, Mark, NetworkChange, PathTrace,
-    PmtuEvent, PmtuSize, PublicAddrEvent, RadioNoticeEvent, ReaderStateEvent, RetentionEvent, RouterFactsEvent, RtnlEvent, SignalSet,
-    TraceHop, UeventEvent,
+    DhcpLeaseEvent, EventKind, EvidenceLevelEvent, HopClass, LateReply, LeaseHost, LeaseInfo, LogFact, ManagerEvent, Mark, NetworkChange,
+    PathTrace, PmtuEvent, PmtuSize, PublicAddrEvent, RadioNoticeEvent, ReaderStateEvent, RetentionEvent, RouterFactsEvent, RtnlEvent,
+    SignalSet, TraceHop, UeventEvent,
 };
 use chrono::{DateTime, Utc};
 use serde_json::Value;
@@ -86,6 +86,7 @@ impl Redactor {
             EventKind::ReaderState(r) => reader_state(o("reader_state"), r),
             EventKind::RadioNotice(n) => radio_notice(o("radio_notice"), n),
             EventKind::RouterFacts(f) => router_facts(o("router_facts"), f),
+            EventKind::LateReply(l) => late_reply(o("late_reply"), l),
             // Codes and a time. They belong into `levels` of the bundle (ADR 0018 D3), which no version fills yet.
             EventKind::EvidenceLevel(EvidenceLevelEvent { level: _, configured: _, until: _, why: _, not_met: _ }) => o("evidence_level"),
             // A kind of a newer version: nobody knows what is in it.
@@ -144,6 +145,12 @@ fn reader_state(o: Obj, r: &ReaderStateEvent) -> Obj {
 fn radio_notice(o: Obj, n: &RadioNoticeEvent) -> Obj {
     let RadioNoticeEvent { notice, iface, packets, of, lost } = n;
     o.put("notice", notice).put("iface", iface).put("packets", packets).put("of", of).put("lost", lost)
+}
+
+/// Task 0668: numbers and a place in the config; the address of the target is not in the event.
+fn late_reply(o: Obj, l: &LateReply) -> Obj {
+    let LateReply { iface, probe, index, tick, rtt_ms, left_out } = l;
+    o.put("iface", iface).put("probe", probe).put("index", index).put("tick", tick).put("rtt_ms", rtt_ms).put("left_out", left_out)
 }
 
 /// Task 0687: only the path. A guest reads the same bundle, and an open firewall, a count of open ports or their

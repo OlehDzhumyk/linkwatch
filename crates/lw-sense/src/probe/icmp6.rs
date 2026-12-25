@@ -56,7 +56,7 @@ fn open_to(iface: &str, dst: Ipv6Addr) -> Result<Socket, &'static str> {
 }
 
 /// A new echo request, and the check for its answer.
-fn request() -> ([u8; HDR_LEN + TOKEN_LEN], impl Fn(&[u8]) -> bool + Send + 'static) {
+fn request() -> ([u8; HDR_LEN + TOKEN_LEN], impl Fn(&[u8]) -> bool + Send + Sync + 'static) {
     let token = random_bytes();
     let seq = u16::from_be_bytes([token[0], token[1]]);
     (echo_request(seq, &token), move |pkt: &[u8]| is_our_reply(pkt, seq, &token))

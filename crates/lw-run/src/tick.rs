@@ -31,6 +31,7 @@ use dns_slot::{DnsAsk, DnsRound, RouterTry};
 use echo4::{Echo4, probe_v4};
 pub(super) use hop::IspHop;
 use hop::*;
+pub(crate) use late::LATE_UNWATCHED;
 use late::TickNet;
 pub(crate) use limits::TRACE_QUEUE;
 use links::LinkTrack;
@@ -83,12 +84,13 @@ async fn tick_loop_on<N: Net6 + Echo4>(net: &N, ctx: Ctx, summary: Arc<Mutex<Sum
     loop {
         tokio::select! {
             _ = ticker.tick() => {},
-            r = rx.changed() => { if r.is_err() || *rx.borrow() { return Ok(()); } continue; }
+            r = rx.changed() => { if r.is_err() || *rx.borrow() { net.end_of_run(&ctx); return Ok(()); } continue; }
         }
         let tick_start_mono = mono_ns();
         let now = timing::now();
         let at = now.at;
 
+        net.start_of_tick(at);
         let started_late = clock.start(&ctx, tick, at, tick_start_mono);
 
         let dns = DnsRound::of_tick(&ctx, tick, dns_every);
