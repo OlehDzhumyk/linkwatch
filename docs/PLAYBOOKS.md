@@ -110,7 +110,7 @@ Honest limit: the claim "about 90 % of home scenarios" is not measured. Only the
 
 - Rows: B1, B2, B3, B4, B5, B6, B11
 - Codes: `escalate_diagnose`
-- Start: `linkwatch check --deep`.
+- Start: `sudo linkwatch check --deep`.
 - Physical step: use mains power. Try another adapter.
 - Raise to: `diagnose`. The journal gives the kernel facts.
 - Send the pack: never. Repair the host first.
