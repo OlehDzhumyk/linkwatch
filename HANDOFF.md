@@ -3,15 +3,15 @@
 <!-- Read at the start of every session. Rewrite at the end of each wave, then run `ak handoff check`
      in the main checkout. Max 80 lines, 6000 bytes. No history: git, task files, CHANGELOG. -->
 
-Updated: 2026-12-25 by coordinator thread 12 (at the context warning)
+Updated: 2026-12-25 by coordinator thread 12 (end of the wave)
 
 ## 1. State
-- master HEAD: merge of 0851 plus task files — CI: the full CI of 0848, 0685, 0758, 0846 with 0849, 0687, 0851 was red (unused import on macOS, `src/cli/wire/tests.rs`); nothing pushed, the series is open. Fix: `t3/task-0846-fix`, brief `.git/briefs/0846-fix.md`; merge it, then `ak merge --finish` — last release: v1.1.1
+- master HEAD: 0fef7bef plus task files — CI: green at 0fef7bef (0848, 0685, 0758, 0846 with 0849, 0687, 0851), pushed 2026-12-25. No series is open, no agent runs — last release: v1.1.1
 - The coordinator writes no code. TWO code-writing workers at a time (owner 2026-12-25): one on collectors, one on small independent tasks, no shared files; a round 2 counts too; read-only reviewers may run beside it. Opus 5.6 for both.
 - Rules for tests, merges, reviews and models: `docs/process/coordinator.md`. Neon has no quota: an Opus reviewer takes its place.
 - Owner 2026-12-24 and 2026-12-25: work until the backlog is empty; accepted specs may start in the order of section 3; the coordinator may run `ak self-update`.
 - NOT without the owner's word: tag, release, lab update, recording, deploy, GitHub setting, `maintain` pass.
-- Context hook (`.claude/hooks/coordinator-context.py`): at the 200k warning finish the wave, write this file, and ask the owner for a new thread. `target.options.effort: "medium"` in each `delegate_task`.
+- Context hook (`.claude/hooks/coordinator-context.py`): at the 200k warning finish the wave, write this file, and ask the owner for a new thread. A worker that changes tests in `src/cli` also checks macOS and Windows (`cargo check` lines of `scripts/check-portable.sh`), because only the full CI does it. `target.options.effort: "medium"` in each `delegate_task`.
 - Direction: first collect all possible data on each platform, then analysis, web UI last.
 
 ## 2. In flight
@@ -26,7 +26,7 @@ Before a release read each `.git/handover/private-*.md` (0852 can take the route
 
 ## 3. Next (ordered)
 `depends` of a task wins. Waves and conflicts: `docs/design/feature-map.md` section 3.
-1. Check the CI result in section 1. Then collectors: 0668 (decisions a, b, c of its brief: as recommended; fill `@BASE@` and the Base line), 0844, 0684, 0643; 0847, 0670, 0671, 0682, 0686, 0688, 0689. 0760 before 0672. 0822 with the first collector that changes IPv6. Small, next 0700 (p1): 0801, 0831, 0842, 0845, 0850, 0852, 0853.
+1. Collectors: 0668 (decisions a, b, c of its brief: as recommended; fill `@BASE@` and the Base line), 0844, 0684, 0643; 0847, 0670, 0671, 0682, 0686, 0688, 0689. 0760 before 0672. 0822 with the first collector that changes IPv6. Small, next 0700 (p1): 0801, 0831, 0842, 0845, 0850, 0852, 0853.
    Then 0841 and one recording of 7 days on lab (0755); the owner names the day.
 2. Analysis, one after another: 0784, 0787, 0703, 0769, 0799, 0821, 0823, 0835.
 3. Export for an AI (0820): postponed until the collectors are done (text also on `t3/task-0820-spec`, nothing to merge). 0703 before 0632. 0702 before 0644. 0701 before an analysis reads `adapter_at`.
