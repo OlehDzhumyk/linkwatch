@@ -17,8 +17,7 @@ Updated: 2026-12-25 by coordinator thread 12 (at the context warning)
 ## 2. In flight
 | Task | Branch | T3 thread | Next action |
 |------|--------|-----------|-------------|
-| 0683 packet counters of the host | `t3/task-0683` | "0683" | review r1 runs; merge with `--allow-config-change` (owner yes 2026-12-25 for `_typos.toml`) |
-| 0685 Wi-Fi frames and airtime | `t3/task-0685` | "0685" | review r1 runs; merge with `--not-done-moved 0847`; conflict with 0683 in `model.rs` |
+| 0685 Wi-Fi frames and airtime | `t3/task-0685` | "0685" | r1 back (f1, f2), worker does round 2; merge with `--not-done-moved 0847`; conflict with 0683 in `model.rs` |
 | 0830 a web command says the true cause | `t3/task-0830` | "0830" | review r1 runs; two old tests replaced |
 | 0802 compression never deletes a good day file | `t3/task-0802` | "0802" | worker runs |
 | 0687 router over UPnP | `t3/task-0687` | "0687" | worker runs |
@@ -31,7 +30,7 @@ Before a release read `.git/handover/private-2026-12-23-1.md` and `private-2026-
 
 ## 3. Next (ordered)
 `depends` of a task wins. Waves and conflicts: `docs/design/feature-map.md` section 3.
-1. Collectors: after 0683: 0668, 0844, 0684, 0643; 0847, 0670, 0671, 0682, 0686, 0688, 0689. 0760 before 0672. 0822 with the first collector that changes IPv6. Small: 0801, 0831, 0842, 0845, 0846, 0700, 0758.
+1. Collectors: 0848, 0668, 0844, 0684, 0643; 0847, 0670, 0671, 0682, 0686, 0688, 0689. 0760 before 0672. 0822 with the first collector that changes IPv6. Small: 0801, 0831, 0842, 0845, 0846, 0700, 0758.
    Then 0841 and one recording of 7 days on lab (0755); the owner names the day.
 2. Analysis, one after another: 0784, 0787, 0703, 0769, 0799, 0821, 0823, 0835.
 3. Export for an AI (0820): postponed until the collectors are done (text also on `t3/task-0820-spec`, nothing to merge). 0703 before 0632. 0702 before 0644. 0701 before an analysis reads `adapter_at`.
