@@ -45,9 +45,8 @@ Before a release read each `.git/handover/private-*.md` (0852 can take the route
 | 4 | Real computers: Windows (0680, 0681), cable (0221), Raspberry Pi and rpm host (0601), phone (0576) | wait |
 | 12 | Not chosen: support report hides IP addresses and Wi-Fi names by default (0763) | yes |
 | 14 | Not chosen: GitHub protection of `master` and `v*` tags; `SECURITY.md`; a linter for promises without `await` | yes |
-| 20 | Mac disk: delete `target` in 3 old linkwatch worktrees (14.4 GB: `t3-b61b7ce0*`, `t3-54106b21*`, `t3-49418bd0*`)? | yes; no deletion without the answer |
 | 19 | Plan editor: `docs/design/site-editor.md` section 12 and its mockup (0778, 0779, 0781-0783) | list first, then look, then the drawing |
-| 21 | Audit of documents and tasks: `.git/handover/audit-2026-12-25.md` | next: a clean-up wave; each deletion needs a yes |
+| 21 | Clean-up by `.git/handover/audit-2026-12-25.md`: sections 2.1 to 2.5 (section 6: A5 is false) | wait for the yes |
 | 6 | An older version of this file, in public git history, holds a Wi-Fi network name | leave history; no new names |
 
 ## 5. Known traps
