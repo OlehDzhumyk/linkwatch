@@ -17,13 +17,13 @@ Updated: 2026-12-25 by coordinator thread 13 (wave: 0700 merged, no CI yet)
 ## 2. In flight
 | Task | Branch | T3 thread | Next action |
 |------|--------|-----------|-------------|
-| 0668 who refused, late answers | `t3/task-0668` | "0668 who refused, late answers" | read `.git/handover/report-0668.md`; Opus review, merge `--no-ci` |
+| 0668 who refused, late answers | `t3/task-0668` | "Review 0668 r1" | read `.git/handover/review-0668-r1.md`, merge `--no-ci` |
 | 0853 tests and texts of the service file | `t3/task-0853` | "0853 service file tests" | read `.git/handover/report-0853.md`, review, merge |
 | 0600 analyzer reads the new signals (paused at 6c438ec1) | `t3/task-0600-1` | "0600" | after the collectors; review r2 has open musts. Plan: `.git/handover/report-0654.md` |
-| Trial of UI documents (`docs/ui/`) | `trial/ak-ui-docs` | agent-kit coordinator | 3762a96d, not pushed; keep it. The owner decides the merge. Findings: 0767 |
+| Trial of `ak ui` (`docs/ui/`) | `trial/ak-ui-docs` | – | not pushed; keep. Result: `.git/handover/ak-ui-trial-2026-12-25.md`; question 21 |
 
 CI hosts: `.git/handover/ci-hosts-lan.conf` (sugarlap first, then fox-lab). Lab does not record since 2026-12-22.
-Before a new recording (owner only): lab out of the CI hosts file, `ci-devices.sh off`, CPU pinning back (`.git/handover/lab-cpu-pinning-2026-12-24.md`), then enable the service.
+Before a new recording (owner only): lab out of the CI hosts file, `ci-devices.sh off`, CPU pinning back (`.git/handover/lab-cpu-pinning-*`), then enable the service.
 Before a release read each `.git/handover/private-*.md` (0852 can take the router item; the journal item of 2026-12-25 has no task).
 
 ## 3. Next (ordered)
@@ -44,8 +44,9 @@ Before a release read each `.git/handover/private-*.md` (0852 can take the route
 | 4 | Real computers: Windows (0680, 0681), cable (0221), Raspberry Pi and rpm host (0601), phone (0576) | wait |
 | 12 | Not chosen: support report hides IP addresses and Wi-Fi names by default (0763) | yes |
 | 14 | Not chosen: GitHub protection of `master` and `v*` tags; `SECURITY.md`; a linter for promises without `await` | yes |
-| 20 | Mac disk (31 GB free on 2026-12-25): delete `target` in 3 old linkwatch worktrees (14.4 GB: `t3-b61b7ce0*`, `t3-54106b21*`, `t3-49418bd0*`)? | yes; no deletion without the answer |
+| 20 | Mac disk: delete `target` in 3 old linkwatch worktrees (14.4 GB: `t3-b61b7ce0*`, `t3-54106b21*`, `t3-49418bd0*`)? | yes; no deletion without the answer |
 | 19 | Plan editor: `docs/design/site-editor.md` section 12 and its mockup (0778, 0779, 0781-0783) | list first, then look, then the drawing |
+| 21 | Merge `docs/ui` and set `ui.dir`, `tests`, `test_name` in `.agent-kit.toml`? | yes, before the UI tasks |
 | 6 | An older version of this file, in public git history, holds a Wi-Fi network name | leave history; no new names |
 
 ## 5. Known traps
