@@ -102,7 +102,7 @@ impl ResetWatch {
             // This reset cleared a counter that is at 0 now too: its next total must not show it a second time.
             self.counters.iter_mut().filter(|counter| counter.at_zero).for_each(|counter| counter.last = None);
         }
-        let known = certain(&steps, mark);
+        let known = certain(&steps, self.counters.map(|counter| counter.after_zero), mark);
         self.certain = std::array::from_fn(|i| known[i] && !self.counters[i].after_zero);
         mark
     }
@@ -145,13 +145,15 @@ fn verdict(steps: &[Option<Step>; 4]) -> Option<bool> {
     steps.contains(&Some(Step::Forward)).then_some(false)
 }
 
-/// See [`ResetWatch::certain`]; `mark` is the verdict of `steps`.
-fn certain(steps: &[Option<Step>; 4], mark: Option<bool>) -> [bool; 4] {
+/// See [`ResetWatch::certain`]; `mark` is the verdict of `steps`. `after_zero`: the counter was 0 in the poll
+/// before, so its step goes over that 0. It says nothing new about the last interval: the 0 took the rates of the
+/// others already (task 0834).
+fn certain(steps: &[Option<Step>; 4], after_zero: [bool; 4], mark: Option<bool>) -> [bool; 4] {
     let went_back = |step: &Step| match step {
         Step::Forward => false,
         Step::Reset | Step::SmallBack | Step::Back | Step::Zero => true,
     };
-    if !steps.iter().flatten().any(went_back) {
+    if !steps.iter().zip(after_zero).any(|(step, after_zero)| !after_zero && step.as_ref().is_some_and(went_back)) {
         return [true; 4];
     }
     // The poll asks for the totals one after the other. A counter that went on says nothing about a reset after
@@ -254,6 +256,35 @@ mod tests {
         ];
         for (i, (totals, want)) in (0..).zip(polls) {
             assert_eq!(w.note("r", totals, at(15 * i, 0)), want, "poll {i}");
+        }
+    }
+
+    /// Task 0834: the mark "no reset" keeps the total before a 0. The other counter does not answer in the poll
+    /// that shows the reset, so only this total can show it.
+    #[test]
+    fn a_counter_at_0_keeps_its_old_total_when_another_one_went_on() {
+        let mut w = ResetWatch::default();
+        let polls = [
+            ([Some(90 * GB), Some(90 * GB), None, None], None),
+            ([Some(0), Some(120 * GB), None, None], Some(false)),
+            ([Some(5000), None, None, None], Some(true)),
+        ];
+        for (i, (totals, want)) in (0..).zip(polls) {
+            assert_eq!(w.note("r", totals, at(15 * i, 0)), want, "poll {i}");
+        }
+    }
+
+    /// Task 0834: 200,000,000 old packets have time for an overflow after 34 minutes at 0. The mark of a real
+    /// reset then never comes.
+    #[test]
+    fn a_long_time_at_0_leaves_no_mark_of_a_real_reset() {
+        let packets = |n: u64| [None, None, Some(n), None];
+        for (secs, want) in [(33 * 60, Some(true)), (35 * 60, None)] {
+            let mut w = ResetWatch::default();
+            w.note("r", packets(200_000_000), at(0, 0));
+            assert_eq!(w.note("r", packets(0), at(15, 0)), None);
+            assert_eq!(w.note("r", packets(40), at(secs, 0)), want, "{secs} s");
+            assert_eq!(w.note("r", packets(100), at(secs + 15, 0)), None, "{secs} s");
         }
     }
 

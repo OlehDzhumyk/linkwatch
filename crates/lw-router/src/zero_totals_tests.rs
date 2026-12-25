@@ -88,6 +88,20 @@ fn a_0_without_a_proof_takes_all_rates_one_time() {
     }
 }
 
+/// Task 0834: the first 0 took all rates. The small total after it takes only its own rate, not the rates of
+/// all four a second time.
+#[test]
+fn a_counter_that_comes_back_from_0_takes_only_its_own_rate() {
+    // The bytes received can have had an overflow, so they give no mark. The others can not.
+    let marks = [None, Some(true), Some(true), Some(true)];
+    for (i, mark) in marks.into_iter().enumerate() {
+        let small = |n, total| with(later([GB, 7 * GB, 1000, 2000], n), i, Some(total));
+        let polls = [small(0, [GB, 7 * GB, 1000, 2000][i]), small(1, 0), small(2, 0), small(3, 5), small(4, 5 + GROWTH[i])];
+        let want = [(NONE, None), (NONE, None), (without(i), None), (without(i), mark), (FULL, None)];
+        assert_eq!(each_15_s(&polls), want, "counter {i}");
+    }
+}
+
 /// H3: a router that really starts at 0 has rates again from its second total above 0.
 #[test]
 fn a_real_start_at_0_has_a_rate_again_and_one_reset_mark() {
