@@ -318,7 +318,7 @@ pub(crate) async fn answer(reader: &Reader, make: impl FnOnce() -> axum::respons
     if reader.owner() {
         return make();
     }
-    tokio::task::spawn_blocking(make).await.unwrap_or_else(|e| super::internal(e).into_response())
+    tokio::task::spawn_blocking(make).await.unwrap_or_else(|e| super::stopped(&e).into_response())
 }
 
 /// An evidence body (`v`) for `reader`: as it is for the owner. Another reader gets the alias of

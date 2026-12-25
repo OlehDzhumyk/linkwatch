@@ -20,6 +20,32 @@ tcp_retrans?: number,
  */
 udp_rcvbuf_errors?: number, 
 /**
+ * ICMPv6 messages that arrived damaged (`Icmp6InErrors` of `/proc/net/snmp6`, task 0677). For this and the next five
+ * counts, absent is: not read (IPv6 is not in this kernel, or it was turned off at boot), the first read, or a lower value.
+ */
+icmp6_in_errors?: number, 
+/**
+ * UDP datagrams over IPv6 that arrived and were not given to a program (`Udp6InErrors`). It includes
+ * `udp6_rcvbuf_errors`.
+ */
+udp6_in_errors?: number, 
+/**
+ * UDP datagrams over IPv6 dropped for a full socket buffer (`Udp6RcvbufErrors`).
+ */
+udp6_rcvbuf_errors?: number, 
+/**
+ * Good IPv6 packets that this host dropped on arrival, for example without memory (`Ip6InDiscards`).
+ */
+ip6_in_discards?: number, 
+/**
+ * Good IPv6 packets that this host dropped before it sent them (`Ip6OutDiscards`).
+ */
+ip6_out_discards?: number, 
+/**
+ * IPv6 packets that this host did not send, because it had no route (`Ip6OutNoRoutes`).
+ */
+ip6_out_no_routes?: number, 
+/**
  * Packets that the receive backlog of a CPU dropped (`softnet_stat`).
  */
 softnet_dropped?: number, oom_kills?: number, 
@@ -43,6 +69,26 @@ io_stall_us?: number,
  * Microseconds in which some task waited for memory.
  */
 memory_stall_us?: number, 
+/**
+ * Times that a CPU stopped its receive work with packets left, because its packet budget or its time was used up
+ * (`time_squeeze` of `softnet_stat`, all CPUs, task 0677). The packets waited; they are not lost. Absent: not read,
+ * the first read, or another set of CPUs than at the read before.
+ */
+softnet_time_squeeze?: number, 
+/**
+ * Microseconds in which all tasks that were not idle waited for a CPU at once (PSI `full total`, task 0677). Linux
+ * does not define this value for a whole host: since 5.13 it gives 0 always, so 0 says nothing. Absent: not read
+ * (a kernel without the line), or the first read.
+ */
+cpu_full_stall_us?: number, 
+/**
+ * Microseconds in which all tasks that were not idle waited for IO at once. Absent: not read, or the first read.
+ */
+io_full_stall_us?: number, 
+/**
+ * Microseconds in which all tasks that were not idle waited for memory at once. Absent: not read, or the first read.
+ */
+memory_full_stall_us?: number, 
 /**
  * None also on a host without a radio switch.
  */

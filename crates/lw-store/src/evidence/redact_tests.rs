@@ -511,6 +511,21 @@ pub(super) fn bundled(event: serde_json::Value) -> serde_json::Value {
     redact::Redactor::new([&e]).line(&e).unwrap().1
 }
 
+/// Task 0677: the bundle has the new counters of the host, 0 also, and the names of the sources that were not read.
+#[test]
+fn a_counters_line_keeps_the_small_values_of_the_host() {
+    let host = serde_json::json!({"softnet_time_squeeze": 4, "cpu_full_stall_us": 0, "io_full_stall_us": 12, "memory_full_stall_us": 13,
+        "icmp6_in_errors": 0, "udp6_in_errors": 22, "udp6_rcvbuf_errors": 23, "ip6_in_discards": 24, "ip6_out_discards": 25,
+        "ip6_out_no_routes": 26});
+    let sources: Vec<&String> = host.as_object().unwrap().keys().collect();
+    let line = |host: &serde_json::Value, not_seen: serde_json::Value| {
+        bundled(serde_json::json!({"type": "counters", "host": host, "not_seen": not_seen}))
+    };
+    assert_eq!(line(&host, serde_json::json!([]))["host"], host);
+    let none = line(&serde_json::json!({}), serde_json::json!(sources));
+    assert_eq!((&none["host"], &none["not_seen"]), (&serde_json::json!({}), &serde_json::json!(sources)), "absent stays absent");
+}
+
 /// Task 0598 (0534 f4): the copy of a `manager` event keeps its codes. A code word that this
 /// version does not know, and a key that it does not know, bring no text into the bundle.
 #[test]
@@ -521,7 +536,10 @@ fn a_manager_event_keeps_its_codes_and_no_text() {
     let gap = serde_json::json!({"kind": "manager", "source": "networkd", "change": "gap", "lost": 3});
     let left = serde_json::json!({"kind": "manager", "source": "wpa_supplicant", "change": "disconnect", "iface": "wlx020000000001",
         "disconnect_reason": -3});
-    for (event, iface) in [(state, Some("wlo1")), (not_seen, None), (gap, None), (left, Some("wifi-usb"))] {
+    // Task 0677: 65535 is the highest status code.
+    let refused = serde_json::json!({"kind": "manager", "source": "wpa_supplicant", "change": "connect_status", "iface": "wlo1",
+        "auth_status": 1, "assoc_status": 65535, "roam_ms": 84});
+    for (event, iface) in [(state, Some("wlo1")), (not_seen, None), (gap, None), (left, Some("wifi-usb")), (refused, Some("wlo1"))] {
         let mut want = event.clone();
         let o = want.as_object_mut().unwrap();
         o.remove("kind");

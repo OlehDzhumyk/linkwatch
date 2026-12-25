@@ -117,19 +117,31 @@ fn host_counters(now: &HostRead, before: Option<&HostRead>, not_seen: &mut Vec<S
         icmp_in_errors: counter("icmp_in_errors", |h| h.icmp_in_errors),
         tcp_retrans: counter("tcp_retrans", |h| h.tcp_retrans),
         udp_rcvbuf_errors: counter("udp_rcvbuf_errors", |h| h.udp_rcvbuf_errors),
+        icmp6_in_errors: counter("icmp6_in_errors", |h| h.icmp6_in_errors),
+        udp6_in_errors: counter("udp6_in_errors", |h| h.udp6_in_errors),
+        udp6_rcvbuf_errors: counter("udp6_rcvbuf_errors", |h| h.udp6_rcvbuf_errors),
+        ip6_in_discards: counter("ip6_in_discards", |h| h.ip6_in_discards),
+        ip6_out_discards: counter("ip6_out_discards", |h| h.ip6_out_discards),
+        ip6_out_no_routes: counter("ip6_out_no_routes", |h| h.ip6_out_no_routes),
         oom_kills: counter("oom_kills", |h| h.oom_kills),
         swap_in: counter("swap_in", |h| h.swap_in),
         swap_out: counter("swap_out", |h| h.swap_out),
         cpu_stall_us: counter("cpu_stall_us", |h| h.cpu_stall_us),
         io_stall_us: counter("io_stall_us", |h| h.io_stall_us),
         memory_stall_us: counter("memory_stall_us", |h| h.memory_stall_us),
-        softnet_dropped: None,
+        cpu_full_stall_us: counter("cpu_full_stall_us", |h| h.cpu_full_stall_us),
+        io_full_stall_us: counter("io_full_stall_us", |h| h.io_full_stall_us),
+        memory_full_stall_us: counter("memory_full_stall_us", |h| h.memory_full_stall_us),
         // The sentinels of task 0424 add their fields after this read.
         ..Default::default()
     };
-    if now.softnet.is_none() {
-        not_seen.push("softnet_dropped".to_string());
-    }
-    out.softnet_dropped = host::softnet_change(now.softnet.as_deref(), before.and_then(|b| b.softnet.as_deref()));
+    let mut per_cpu = |name: &str, get: fn(&HostRead) -> Option<&[host::CpuCount]>| {
+        if get(now).is_none() {
+            not_seen.push(name.to_string());
+        }
+        host::softnet_change(get(now), before.and_then(get))
+    };
+    out.softnet_dropped = per_cpu("softnet_dropped", |h| h.softnet_dropped.as_deref());
+    out.softnet_time_squeeze = per_cpu("softnet_time_squeeze", |h| h.softnet_time_squeeze.as_deref());
     out
 }

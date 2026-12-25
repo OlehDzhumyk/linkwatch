@@ -2,10 +2,12 @@
 //! fake run loop) are in `web/test_util.rs`.
 
 mod canary;
+mod cause; // task 0843
 mod control;
 mod guest_fields; // task 0840
 mod guest_names; // task 0840
 mod guest_routes; // task 0540
+mod guest_texts; // task 0843
 mod guest_view; // task 0486
 mod level; // task 0431
 mod limits;

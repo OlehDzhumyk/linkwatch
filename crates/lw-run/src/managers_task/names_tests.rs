@@ -50,7 +50,7 @@ struct Host {
     stop: watch::Sender<bool>,
 }
 
-impl Bus for &Host {
+impl<'h> Bus for &'h Host {
     async fn next(&mut self) -> Option<anyhow::Result<Received>> {
         loop {
             let step = self.steps.borrow_mut().pop_front();
@@ -83,19 +83,22 @@ impl Bus for &Host {
     async fn health(&self, source: ManagerSource) -> Result<(), ManagerNotSeen> {
         if source == NM { self.health } else { Ok(()) }
     }
-    async fn device_name(&self, _: ManagerSource, path: &str) -> anyhow::Result<Option<String>> {
-        self.lookups.set(self.lookups.get() + 1);
-        match self.lookup.get() {
-            Lookup::Works => {}
-            Lookup::Slow => tokio::time::advance(SLOW).await,
-            Lookup::Denied => anyhow::bail!("AccessDenied"),
-            Lookup::Hangs => {
-                tokio::time::advance(CALL).await;
-                anyhow::bail!("no answer");
+    fn device_name(&self, _: ManagerSource, path: &str) -> impl Future<Output = anyhow::Result<Option<String>>> + use<'h> {
+        let (host, path) = (*self, path.to_string());
+        async move {
+            host.lookups.set(host.lookups.get() + 1);
+            match host.lookup.get() {
+                Lookup::Works => {}
+                Lookup::Slow => tokio::time::advance(SLOW).await,
+                Lookup::Denied => anyhow::bail!("AccessDenied"),
+                Lookup::Hangs => {
+                    tokio::time::advance(CALL).await;
+                    anyhow::bail!("no answer");
+                }
             }
+            let index: u32 = path.rsplit('/').next().unwrap().parse().unwrap();
+            Ok(host.source.borrow().get(&index).map(|n| n.to_string()))
         }
-        let index: u32 = path.rsplit('/').next().unwrap().parse().unwrap();
-        Ok(self.source.borrow().get(&index).map(|n| n.to_string()))
     }
     fn index_of(&self, name: &str) -> Option<u32> {
         self.kernel.borrow().iter().find(|(_, n)| **n == name).map(|(i, _)| *i)

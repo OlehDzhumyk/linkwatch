@@ -108,20 +108,67 @@ fn an_old_guest_id_never_opens_another_session() {
     assert_eq!(given.get("20260301T120000Z"), Some(&a), "a session alone with its stamp has the bare stamp");
 }
 
-/// Review r1 f3: the work for a text does not grow with the number of names. A search of each name in
-/// each text takes about 25 s here (measured in a debug build). The work runs in a thread and the test
-/// waits a fixed time that is far above the time of one pass, so a busy host cannot fail it.
+/// How many times `meanwhile` runs during `n` runs of `work`.
+fn runs_during(n: usize, work: impl Fn(), meanwhile: impl Fn() + Sync) -> usize {
+    let done = std::sync::atomic::AtomicBool::new(false);
+    std::thread::scope(|s| {
+        let other = s.spawn(|| {
+            let mut runs = 0;
+            while !done.load(std::sync::atomic::Ordering::Relaxed) {
+                meanwhile();
+                runs += 1;
+            }
+            runs
+        });
+        (0..n).for_each(|_| work());
+        done.store(true, std::sync::atomic::Ordering::Relaxed);
+        other.join().unwrap()
+    })
+}
+
+/// Review r1 f3, r2 f5: the work for a text does not grow with the number of names. The test compares
+/// two sizes, so the speed of the host does not count: with 4000 sessions a text may take the time
+/// of at most [`FACTOR`] texts with one session. Good code takes about 1; a search of each name takes
+/// about 105 (measured on two CI hosts). A pause of one thread can only spoil a round, so one good round of 5 is enough.
 #[test]
 fn many_names_do_not_make_a_text_slow() {
-    let many = (0..2000).map(|i| known(&format!("s{i}"), i, Some(&format!("Desk{i} east")), Some(&format!("evening {i}"))));
-    let n = with_site(many.collect());
-    let text = format!("Desk1999 east, evening 1500: {}", "no name of a place is here. ".repeat(10));
-    let (tx, rx) = std::sync::mpsc::channel();
-    std::thread::spawn(move || {
-        let all = (0..2000).all(|_| hidden(&n, &text).starts_with("place-2000, [hidden]: no name"));
-        let _ = tx.send(all);
-    });
-    assert!(rx.recv_timeout(std::time::Duration::from_secs(10)).expect("the work grows with the number of names"));
+    const FACTOR: usize = 15;
+    const TEXTS: usize = 200;
+    let names = |of: std::ops::Range<i64>| {
+        with_site(of.map(|i| known(&format!("s{i}"), i, Some(&format!("Desk{i} east")), Some(&format!("evening {i}")))).collect())
+    };
+    let (many, few) = (names(0..4000), names(3999..4000));
+    let text = format!("Desk3999 east, evening 3999: {}", "no name of a place is here. ".repeat(10));
+    let check = |n: &GuestNames, want: &str| assert!(hidden(n, &text).starts_with(want), "{}", hidden(n, &text));
+    let round = |_| runs_during(TEXTS, || check(&many, "place-4000, [hidden]: no name"), || check(&few, "place-1, [hidden]: no name"));
+    let runs: Vec<usize> = (0..5).map(round).collect();
+    assert!(runs.iter().any(|r| *r <= FACTOR * TEXTS), "the work grows with the number of names: {runs:?}");
+}
+
+/// Review 0840 r2 f6: the event of a deletion names a session that is not stored any more. Its bare
+/// stamp is the id of another session, so a guest reads another id for it.
+#[test]
+fn a_deleted_session_does_not_show_the_id_of_another_one() {
+    let n = of_one_stamp(&["20260301T120000Z_Sofa"], &mut SessionIds::default().with_key().unwrap());
+    assert_eq!(n.session_id("20260301T120000Z_Sofa"), "20260301T120000Z");
+    let gone = n.session_id("20260301T120000Z_Desk");
+    assert!(gone.starts_with("20260301T120000Z.") && gone.len() == 33, "{gone}");
+    let reader = crate::api::guest_names::Reader::Guest(std::sync::Arc::new(n));
+    assert_eq!(reader.stored_id(&gone), None);
+}
+
+/// Review 0840 r2 f6: an id with a suffix in a text stays the id that opens the session, also when its
+/// bare stamp is a stored id.
+#[test]
+fn an_id_that_a_guest_copy_has_made_does_not_change_again() {
+    let ids = ["20260301T120000Z", "20260301T120000Z_Desk"];
+    let n = of_one_stamp(&ids, &mut SessionIds::default().with_key().unwrap());
+    for id in ids {
+        let made = n.session_id(id);
+        let text = hidden(&n, &format!("the end of {id}. Next"));
+        assert_eq!(text, format!("the end of {made}. Next"));
+        assert_eq!(hidden(&n, &text), text, "a second copy");
+    }
 }
 
 /// H4: free text loses the names that the service knows. The words of our findings stay.

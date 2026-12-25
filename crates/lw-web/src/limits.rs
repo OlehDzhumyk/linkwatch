@@ -161,6 +161,14 @@ pub(crate) const FIRST_SCAN_S: u64 = 30;
 /// body gets 400 and its connection closes. The response (a live stream) has no such limit.
 pub(crate) const BODY_READ_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
 
+/// Least time between two journal lines with the same route and the same cause of a 500 (owner decision
+/// D1 of task 0843). A person who reads the journal needs the cause and a count, not a line per request.
+pub(crate) const CAUSE_WINDOW: std::time::Duration = std::time::Duration::from_secs(600);
+
+/// Most causes that [`CAUSE_WINDOW`] knows at the same time. A damaged disk gives a cause for each
+/// session and route, and a host has some hundred sessions; 1024 entries take less than 100 kB.
+pub(crate) const CAUSE_LINES_MAX: usize = 1024;
+
 /// Most resident memory (VmRSS, kB) of the test service after 24 whole-session web builds of the
 /// synthetic 5-day session (task 0508, `build_rss_after_24_whole_session_builds_stays_under_the_bound`).
 /// One build of that session adds about 7 MB to a 15 MB process. With one build thread the test

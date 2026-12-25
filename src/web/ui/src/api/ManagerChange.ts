@@ -3,4 +3,4 @@
 /**
  * What the event says.
  */
-export type ManagerChange = "device_state" | "disconnect" | "station_state" | "link_state" | "service_up" | "service_down" | "not_seen" | "gap" | "other";
+export type ManagerChange = "device_state" | "disconnect" | "connect_status" | "station_state" | "link_state" | "service_up" | "service_down" | "not_seen" | "gap" | "other";

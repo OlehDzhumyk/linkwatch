@@ -1,11 +1,11 @@
 ---
 id: 0683
 title: "Linux: packet counters of the host (IP, ICMP, UDP, TCP), and packets that our own probes lost"
-status: todo
+status: doing
 priority: p1
 size: m
 depends: 0677
-branch:
+branch: t3/task-0683
 ---
 
 ## Why

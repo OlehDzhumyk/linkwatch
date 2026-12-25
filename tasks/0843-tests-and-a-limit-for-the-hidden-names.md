@@ -1,7 +1,7 @@
 ---
 id: 0843
 title: "Tests and a journal limit for the hidden names of places"
-status: doing
+status: done
 priority: p2
 size: s
 depends: 0840
@@ -14,12 +14,12 @@ Review of 0840, round 2. The code is correct in each case that the reviewer ran.
 
 ## Done when
 
-- [ ] f1: a test fails when the names stay in the episode context, in the message arguments, or in the Markdown export. One test for each.
-- [ ] f2: a test fails when the cache does not keep the key and the bare stamps, so an old id opens another session.
-- [ ] f3: the journal line with the cause of a 500 has a limit, so many requests of a guest do not fill the journal. A test counts the lines.
-- [ ] f4: `docs/LIMITS.md` names the rest after a restart of the service: a bare id can open another session in a rare sequence.
-- [ ] f5: `many_names_do_not_make_a_text_slow` fails for a search of each name, and stays stable on a slow CI host.
-- [ ] f6: a test for an unknown id of a deleted session, for an id that is made two times, and for the status copy off the async thread. If a row is not possible, drop it with the reason.
+- [x] f1: a test fails when the names stay in the episode context, in the message arguments, or in the Markdown export. One test for each.
+- [x] f2: a test fails when the cache does not keep the key and the bare stamps, so an old id opens another session.
+- [x] f3: the journal line with the cause of a 500 has a limit, so many requests of a guest do not fill the journal. A test counts the lines.
+- [x] f4: `docs/LIMITS.md` names the rest after a restart of the service: a bare id can open another session in a rare sequence.
+- [x] f5: `many_names_do_not_make_a_text_slow` fails for a search of each name, and stays stable on a slow CI host.
+- [x] f6: a test for an unknown id of a deleted session, for an id that is made two times, and for the status copy off the async thread. If a row is not possible, drop it with the reason.
 
 ## How to check
 

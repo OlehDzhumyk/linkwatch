@@ -38,13 +38,13 @@ const SHELF: &str = "20260301T130000Z_Qx";
 const RUNNING: &str = "20260301T140000Z_Qx";
 
 /// The meta of the test session [`FREE`] with this id, start, point and label.
-fn meta_of(id: &str, point: &str, label: &str) -> SessionMeta {
+pub(super) fn meta_of(id: &str, point: &str, label: &str) -> SessionMeta {
     let start = chrono::NaiveDateTime::parse_from_str(&id[..16], "%Y%m%dT%H%M%SZ").unwrap().and_utc();
     SessionMeta { session: id.into(), started: start, point: Some(point.into()), label: Some(label.into()), ..meta(FREE) }
 }
 
 /// A server state over these stored sessions; `live`: the running one.
-async fn state_of(data: &Path, stored: Vec<SessionMeta>, live: Option<SessionMeta>, site: Option<&str>) -> AppState {
+pub(super) async fn state_of(data: &Path, stored: Vec<SessionMeta>, live: Option<SessionMeta>, site: Option<&str>) -> AppState {
     let dir = data.to_path_buf();
     tokio::task::spawn_blocking(move || stored.iter().for_each(|m| write_meta(&dir, m))).await.unwrap();
     let site = site.map(|s| Arc::new(crate::site::Site::parse(s).unwrap()));
@@ -55,7 +55,7 @@ async fn state_of(data: &Path, stored: Vec<SessionMeta>, live: Option<SessionMet
 }
 
 /// A new running session: the names of the guests are made again.
-fn run(state: &AppState, m: SessionMeta) {
+pub(super) fn run(state: &AppState, m: SessionMeta) {
     state.live.update(|s| s.session = Some(m));
 }
 
