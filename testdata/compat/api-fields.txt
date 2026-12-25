@@ -286,6 +286,8 @@ EventKind(kind="roam").iface
 EventKind(kind="roam").kind
 EventKind(kind="roam").not_before
 EventKind(kind="roam").to_bssid
+EventKind(kind="router_facts") & RouterFactsEvent
+EventKind(kind="router_facts").kind
 EventKind(kind="security").detail
 EventKind(kind="security").detector
 EventKind(kind="security").iface
@@ -622,6 +624,22 @@ NetworkMatch = "different"
 NetworkMatch = "likely"
 NetworkMatch = "same"
 NetworkMatch = "unknown"
+NoFactCause
+NoFactCause = "no_answer"
+NoFactCause = "no_value"
+NoFactCause = "not_asked"
+NoFactCause = "not_offered"
+NoFactCause = "other"
+NoFactCause = "refused"
+NoFacts
+NoFacts.connection
+NoFacts.idle_disconnect_s
+NoFacts.ipv6_firewall
+NoFacts.ipv6_pinholes
+NoFacts.nat
+NoFacts.outside_addr
+NoFacts.port_rules
+NoFacts.restart_number
 NoRateCause
 NoRateCause = "at_limit"
 NoRateCause = "failed_polls"
@@ -767,6 +785,7 @@ ProbeResult.host_ms
 ProbeResult.ok
 ProbeResult.rtt_ms
 ProbeResult.server
+PublicAddrSource = "upnp"
 RadioNotice
 RadioNotice = "beacon_loss"
 RadioNotice = "gap"
@@ -963,6 +982,25 @@ RouterAudit.probed_at
 RouterAudit.uptime_s
 RouterAudit.vendor
 RouterAudit.warnings
+RouterConnection
+RouterConnection = "bridged"
+RouterConnection = "dhcp_spoofed"
+RouterConnection = "other"
+RouterConnection = "pppoe_bridged"
+RouterConnection = "relay"
+RouterConnection = "routed"
+RouterConnection = "unconfigured"
+RouterFactsEvent
+RouterFactsEvent.connection
+RouterFactsEvent.idle_disconnect_s
+RouterFactsEvent.iface
+RouterFactsEvent.ipv6_firewall
+RouterFactsEvent.ipv6_pinholes
+RouterFactsEvent.nat
+RouterFactsEvent.no_value
+RouterFactsEvent.port_rules
+RouterFactsEvent.port_rules_at_least
+RouterFactsEvent.restart_number
 RouterSample
 RouterSample.bytes_saturated
 RouterSample.counter_reset

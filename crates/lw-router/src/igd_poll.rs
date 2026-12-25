@@ -1,15 +1,22 @@
 //! One poll of the UPnP services of a router: the SOAP actions, and what their answers say.
 
 use super::poll_time::{Now, PollTime};
+use super::soap::{Action, Service};
 use super::wan_rates::{Reading, Readings};
 use super::{BadAnswer, HTTP_TIMEOUT, HttpUrl, IgdEndpoints, http_exchange, xml_tag_text};
-use lw_model::{NoRateCause, RouterSample};
+use lw_model::{Audience, NoRateCause, RouterSample, mask_text};
+use std::borrow::Cow;
 
 /// The clock of a poll. A test gives its own.
 pub(crate) type Clock = dyn Fn() -> Now + Send + Sync;
 
-/// The actions `Get<name>` of the totals, in the order of [`Readings`].
-const TOTALS: [&str; 4] = ["TotalBytesReceived", "TotalBytesSent", "TotalPacketsReceived", "TotalPacketsSent"];
+/// The action and the tag of each total, in the order of [`Readings`].
+const TOTALS: [(Action, &str); 4] = [
+    (Action::BytesReceived, "NewTotalBytesReceived"),
+    (Action::BytesSent, "NewTotalBytesSent"),
+    (Action::PacketsReceived, "NewTotalPacketsReceived"),
+    (Action::PacketsSent, "NewTotalPacketsSent"),
+];
 
 /// The answers to the SOAP actions of one poll.
 struct Answers<'a> {
@@ -23,8 +30,8 @@ struct Answers<'a> {
 
 impl Answers<'_> {
     /// The answer, or why the total in it is not known.
-    async fn ask(&mut self, (svc, ctrl): &(String, String), action: &str) -> Result<String, NoRateCause> {
-        match soap_call(self.base, ctrl, svc, action).await {
+    async fn ask(&mut self, service: &Service, action: Action) -> Result<String, NoRateCause> {
+        match soap_call(self.base, service, action).await {
             Ok(xml) => {
                 self.came = true;
                 Ok(xml)
@@ -40,12 +47,12 @@ impl Answers<'_> {
         }
     }
 
-    /// The number in the tag `New<name>` of the answer to `Get<name>`, with the time of this one request.
-    async fn total(&mut self, svc: &(String, String), name: &str) -> Reading {
+    /// The number in `tag` of the answer to `action`, with the time of this one request.
+    async fn total(&mut self, service: &Service, (action, tag): (Action, &str)) -> Reading {
         let start = (self.clock)();
-        let answer = self.ask(svc, &format!("Get{name}")).await;
+        let answer = self.ask(service, action).await;
         let time = PollTime { start, end: (self.clock)() };
-        let total = answer.and_then(|xml| xml_number(&xml, &format!("New{name}")).ok_or(NoRateCause::NoTotal));
+        let total = answer.and_then(|xml| xml_number(&xml, tag).ok_or(NoRateCause::NoTotal));
         Reading { total, time }
     }
 
@@ -66,39 +73,44 @@ fn xml_number(xml: &str, tag: &str) -> Option<u64> {
 /// One poll. It is an error when no value parsed: a page with another content is no read (task 0667).
 /// Each total of the readings is in the sample too.
 pub(crate) async fn poll_endpoints(eps: &IgdEndpoints, clock: &Clock) -> anyhow::Result<(RouterSample, Readings)> {
-    let mut sample = RouterSample { source: Some("upnp_igd".into()), model: eps.model.clone(), ..Default::default() };
+    let mut sample =
+        RouterSample { source: Some("upnp_igd".into()), model: eps.model.clone().filter(|text| no_address(text)), ..Default::default() };
     // A router without the service of the totals offers none of them.
     let now = clock();
     let mut readings: Readings = [Reading { total: Err(NoRateCause::NoTotal), time: PollTime { start: now, end: now } }; 4];
     let mut answers = Answers { clock, base: &eps.base, came: false, silent: None };
+    // The router gave a state word. It counts as a read also when the word is not kept.
+    let mut has_state = false;
+    let mut state_text = |xml: &str, tag: &str| {
+        let text = xml_tag_text(xml, tag);
+        has_state |= text.is_some();
+        text.filter(|text| no_address(text))
+    };
 
     if let Some(svc) = &eps.wan_common {
-        if let Ok(xml) = answers.ask(svc, "GetCommonLinkProperties").await {
+        if let Ok(xml) = answers.ask(svc, Action::LinkProperties).await {
             let mbps = |tag| xml_number(&xml, tag).filter(|&v| v > 0).map(|v| v as f64 / 1e6);
-            sample.wan_access = xml_tag_text(&xml, "NewWANAccessType");
-            sample.phy_status = xml_tag_text(&xml, "NewPhysicalLinkStatus");
+            sample.wan_access = state_text(&xml, "NewWANAccessType");
+            sample.phy_status = state_text(&xml, "NewPhysicalLinkStatus");
             sample.link_down_mbps = mbps("NewLayer1DownstreamMaxBitRate");
             sample.link_up_mbps = mbps("NewLayer1UpstreamMaxBitRate");
         }
-        for (reading, name) in readings.iter_mut().zip(TOTALS) {
-            *reading = answers.total(svc, name).await;
+        for (reading, total) in readings.iter_mut().zip(TOTALS) {
+            *reading = answers.total(svc, total).await;
         }
         [sample.wan_rx_bytes, sample.wan_tx_bytes, sample.wan_rx_pkts, sample.wan_tx_pkts] = readings.map(|r| r.total.ok());
     }
 
-    let mut no_error = false;
     if let Some(svc) = &eps.wan_conn
-        && let Ok(xml) = answers.ask(svc, "GetStatusInfo").await
+        && let Ok(xml) = answers.ask(svc, Action::StatusInfo).await
     {
-        sample.wan_status = xml_tag_text(&xml, "NewConnectionStatus");
-        sample.last_error = xml_tag_text(&xml, "NewLastConnectionError");
-        no_error = sample.last_error.take_if(|e| e.eq_ignore_ascii_case("ERROR_NONE")).is_some();
+        sample.wan_status = state_text(&xml, "NewConnectionStatus");
+        sample.last_error = state_text(&xml, "NewLastConnectionError");
+        sample.last_error.take_if(|e| e.eq_ignore_ascii_case("ERROR_NONE"));
         sample.uptime_s = xml_number(&xml, "NewUptime");
     }
 
-    let texts = [&sample.wan_access, &sample.phy_status, &sample.wan_status, &sample.last_error];
-    let read = no_error
-        || texts.into_iter().any(Option::is_some)
+    let read = has_state
         || readings.iter().any(|r| r.total.is_ok())
         || sample.uptime_s.is_some()
         || sample.link_down_mbps.or(sample.link_up_mbps).is_some();
@@ -108,19 +120,13 @@ pub(crate) async fn poll_endpoints(eps: &IgdEndpoints, clock: &Clock) -> anyhow:
     Ok((sample, readings))
 }
 
-async fn soap_call(base: &HttpUrl, control_path: &str, service_type: &str, action: &str) -> anyhow::Result<String> {
-    let target = base.with_path(control_path);
-    let body = format!(
-        "<?xml version=\"1.0\" encoding=\"utf-8\"?>\
-<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\">\
-<s:Body><u:{action} xmlns:u=\"{service_type}\"/></s:Body></s:Envelope>"
-    );
-    let req = format!(
-        "POST {} HTTP/1.1\r\nHost: {}:{}\r\nContent-Type: text/xml; charset=\"utf-8\"\r\nSOAPAction: \"{service_type}#{action}\"\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-        target.path,
-        target.host,
-        target.port,
-        body.len()
-    );
-    http_exchange(&target, req.as_bytes(), HTTP_TIMEOUT).await
+async fn soap_call(base: &HttpUrl, service: &Service, action: Action) -> anyhow::Result<String> {
+    let (target, request) = action.request(base, service);
+    http_exchange(&target, request.as_bytes(), HTTP_TIMEOUT).await
+}
+
+/// A text of the router with an address in it must not reach the session: it can be the outside address of the home
+/// (task 0687). `mask_text` says what an address is.
+fn no_address(text: &str) -> bool {
+    matches!(mask_text(text, Audience::Guest), Cow::Borrowed(_))
 }

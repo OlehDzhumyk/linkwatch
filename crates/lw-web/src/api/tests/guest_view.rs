@@ -571,3 +571,80 @@ fn the_alias_rule_changes_only_mac_form_names_in_keys_and_strings() {
     });
     assert_eq!(v, want);
 }
+
+/// A router that says all it can.
+fn router_facts() -> crate::model::RouterFactsEvent {
+    use crate::model::{NoFactCause, NoFacts, RouterConnection, RouterFactsEvent};
+    RouterFactsEvent {
+        iface: Some("eth0".into()),
+        nat: Some(true),
+        connection: Some(RouterConnection::Routed),
+        idle_disconnect_s: Some(0),
+        port_rules: Some(64),
+        port_rules_at_least: true,
+        ipv6_firewall: Some(false),
+        ipv6_pinholes: Some(true),
+        restart_number: Some(7),
+        no_value: NoFacts { outside_addr: Some(NoFactCause::Refused), ..Default::default() },
+    }
+}
+
+/// Task 0687: a guest gets the path only: no hash, no count of open ports, no state of the firewall, no restart
+/// number, and not which of them the router has.
+#[test]
+fn a_guest_gets_nothing_of_what_the_router_says() {
+    let mine = Some("eth0".to_string());
+    let facts = env(EventKind::RouterFacts(router_facts()));
+    assert_eq!(*for_role(&facts, &Reader::Owner), facts);
+    assert_eq!(
+        *for_role(&facts, &guest()),
+        env(EventKind::RouterFacts(crate::model::RouterFactsEvent { iface: mine, ..Default::default() }))
+    );
+
+    let mut outside = public_addr("0123456789abcdef");
+    let EventKind::PublicAddr(p) = &mut outside else { unreachable!() };
+    p.source = crate::model::PublicAddrSource::Upnp;
+    assert!(!json(&for_role(&env(outside), &guest())).contains("0123456789abcdef"));
+}
+
+/// Review 0687 f1: the bundle of an outage, as the store writes it, has only the path of the event for a guest and
+/// for the owner.
+#[tokio::test]
+async fn an_evidence_bundle_has_only_the_path_of_what_the_router_says() {
+    use super::guest_routes::{FREE, body, fixture, meta};
+    use crate::store::{evidence, synth::SynthSession};
+    const ID: &str = "20260302T120000Z_Qfree_nook";
+    let f = fixture().await;
+    let data = f.state.data_dir.clone();
+    let written = tokio::task::spawn_blocking(move || {
+        let onset: chrono::DateTime<chrono::Utc> = "2026-03-02T12:02:00Z".parse().unwrap();
+        let mut meta = meta(FREE);
+        (meta.session, meta.started) = (ID.into(), onset - chrono::TimeDelta::seconds(120));
+        let mut s = SynthSession::create(&data, &meta, meta.started).unwrap();
+        s.write(onset, vec![Record::Event(EventKind::RouterFacts(router_facts()))]);
+        s.finish().unwrap();
+        let end = onset + chrono::TimeDelta::seconds(60);
+        let t = evidence::Trigger {
+            kind: crate::model::EvidenceKind::Outage,
+            onset,
+            end,
+            paths: vec!["eth0".into()],
+            network_caused: Some(true),
+            live: None,
+        };
+        evidence::write_bundle_for_test(&data.join(ID), &t, end + chrono::TimeDelta::hours(1)).unwrap();
+    });
+    written.await.unwrap();
+    for role in [Role::Owner, Role::View, Role::Anonymous] {
+        let reader = Reader::of(&f.state, role).await;
+        let (code, bundle) =
+            body(&f.state, role, &format!("/api/sessions/{}/evidence/outage-20260302T120200Z", reader.session_id(ID))).await;
+        assert_eq!(code, 200, "{role:?}: {bundle}");
+        let text = bundle.to_string();
+        assert!(text.contains(r#""type":"router_facts""#), "{role:?}: {text}");
+        for key in ["nat", "connection", "idle_disconnect_s", "port_rules", "ipv6_firewall", "ipv6_pinholes", "restart_number", "no_value"]
+        {
+            assert!(!text.contains(&format!("\"{key}")), "{role:?} {key}: {text}");
+        }
+    }
+}

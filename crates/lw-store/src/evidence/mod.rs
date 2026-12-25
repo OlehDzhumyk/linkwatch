@@ -101,6 +101,12 @@ pub fn add_entry_for_test(dir: &Path, t: &Trigger, now: DateTime<Utc>) -> io::Re
     process(dir, t, now, true)
 }
 
+/// [`process`] with the bundle file: for the tests of the routes that give a bundle to a reader.
+#[cfg(any(test, feature = "test-util"))]
+pub fn write_bundle_for_test(dir: &Path, t: &Trigger, now: DateTime<Utc>) -> io::Result<()> {
+    process(dir, t, now, false)
+}
+
 /// The session dir `dir` as a killed run leaves it: the entry of `t`, and no bundle.
 #[cfg(test)]
 pub(crate) fn add_pending_for_test(dir: &Path, t: &Trigger) {

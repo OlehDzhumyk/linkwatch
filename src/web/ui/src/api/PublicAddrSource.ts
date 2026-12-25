@@ -3,4 +3,4 @@
 /**
  * Where the public address came from.
  */
-export type PublicAddrSource = "stun" | "other";
+export type PublicAddrSource = "stun" | "upnp" | "other";

@@ -60,6 +60,7 @@ fn a_disconnect_keeps_its_reason_code_and_a_station_its_signal() {
 fn a_kind_that_the_bundle_does_not_carry_keeps_its_time_and_name() {
     let rows = [
         json!({"kind": "public_addr", "iface": "wlo1", "source": "wan_ip", "hash": "a1b2c3d4", "class": "public"}),
+        json!({"kind": "public_addr", "iface": "eth0", "source": "upnp", "hash": "a1b2c3d4", "class": "private"}),
         json!({"kind": "evidence_level", "level": "basic", "configured": "basic", "why": "start"}),
     ];
     for event in rows {
@@ -182,4 +183,13 @@ fn the_sources_that_were_not_seen_are_codes() {
     let got = counters(json!(["eth0", "wlo1:pcie_errors", "rfkill", ADDR, ADDR6, "wlan7:duplex", format!("wlo1:{ADDR}")]));
     assert_eq!(got["not_seen"], json!(["eth0", "wlo1:pcie_errors", "rfkill", "other", "other", "other", "other"]));
     assert_eq!(counters(json!([])).get("not_seen"), None);
+}
+
+/// Task 0687: a guest reads the bundle too, so it has only the path of what the router says.
+#[test]
+fn a_bundle_has_only_the_path_of_the_facts_of_the_router() {
+    let line = json!({"kind": "router_facts", "iface": "eth0", "nat": false, "connection": "bridged", "idle_disconnect_s": 0,
+        "port_rules": 64, "port_rules_at_least": true, "ipv6_firewall": false, "ipv6_pinholes": true,
+        "restart_number": 1_772_366_400, "no_value": {"outside_addr": "refused"}});
+    assert_eq!(bundled(line), json!({"ts": TS, "type": "router_facts", "iface": "eth0"}));
 }
