@@ -97,7 +97,7 @@ impl Bus for Script {
         let (slow, names, path) = (self.slow.borrow_mut().pop_front(), self.names.clone(), path.to_string());
         async move {
             if let Some(time) = slow {
-                tokio::time::sleep(time).await;
+                tokio::time::sleep(time).await; // ak-allow(test-sleep): the paused clock, no real time until 2027-03-25
             }
             anyhow::ensure!(!fails, "lookup timed out");
             Ok(names.borrow().get(&path).cloned())
@@ -139,11 +139,12 @@ impl Rig {
         self.run_logged(0, steps).await.0
     }
 
-    /// Also the time of each stored event, from the start of the run.
+    /// Also the time of each stored event, from the start of the run. Only for a test with `start_paused`.
     async fn run_timed(&self, steps: Vec<Step>) -> Vec<(Duration, ManagerEvent)> {
-        let start = tokio::time::Instant::now();
+        let start = tokio::time::Instant::now(); // ak-allow(test-wall-clock): the paused clock, no real time until 2027-03-25
         let mut at = Vec::new();
-        let (stored, _) = self.run_with(0, steps, || at.push(start.elapsed())).await;
+        let on_stored = || at.push(start.elapsed()); // ak-allow(test-wall-clock): the paused clock, no real time until 2027-03-25
+        let (stored, _) = self.run_with(0, steps, on_stored).await;
         at.into_iter().zip(stored).collect()
     }
 
