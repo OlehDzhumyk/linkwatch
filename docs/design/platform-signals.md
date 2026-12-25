@@ -367,9 +367,9 @@ The column "Today" is the state before item 2. Item 2 (0627) built the rows `Ifa
 
 ## 6. `compare`
 
-Today only network-caused episodes make a cluster (`clusters` in `crates/lw-core/src/compare/cluster.rs`). A session that
-stayed up in that time is "unaffected" (`stayed_up`, task 0613, built after this text). With M18 alone, a shared outage of Linux and Mac would become
-"only the Linux point failed, local Wi-Fi". This is a wrong network answer. So these rules must be
+Today only network-caused episodes make a cluster (`clusters` in `crates/lw-core/src/compare/cluster.rs`). A session is
+"unaffected" only if it stayed up in that time (`stayed_up`, task 0613, built after this text). With M18 alone, a
+shared outage of Linux and Mac would lose the evidence of the Mac. So these rules must be
 ready before the writer (item 7). File names in this section are in `crates/lw-core/src/compare/`. Here an "M18
 incident" is one that a missing signal made `inconclusive`, by 4.2 or by 4.3.
 
