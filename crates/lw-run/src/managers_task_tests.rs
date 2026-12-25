@@ -27,10 +27,14 @@ const WPA_PATH: &str = "/fi/w1/wpa_supplicant1/Interfaces/1";
 
 /// One property change of the wpa_supplicant interface at [`WPA_PATH`], with the network beside the codes.
 fn wpa(codes: &[(&'static str, i32)]) -> Message {
+    wpa_at(WPA_PATH, codes)
+}
+
+fn wpa_at(path: &str, codes: &[(&'static str, i32)]) -> Message {
     let private = ("CurrentBSS", Variant::from("/fi/w1/wpa_supplicant1/Interfaces/1/BSSs/7"));
     let props: HashMap<_, _> = codes.iter().map(|(k, v)| (*k, Variant::from(*v))).chain([private]).collect();
     let body = ("fi.w1.wpa_supplicant1.Interface", props, Vec::<String>::new());
-    Message::signal(WPA_PATH, "org.freedesktop.DBus.Properties", "PropertiesChanged").build(&body).unwrap()
+    Message::signal(path, "org.freedesktop.DBus.Properties", "PropertiesChanged").build(&body).unwrap()
 }
 
 /// One step of a scripted connection.
@@ -57,6 +61,8 @@ struct Script {
     lookups: Rc<Cell<usize>>,
     /// The next lookups that fail (a timeout, `AccessDenied`).
     fail: Rc<Cell<usize>>,
+    /// The time that each of the next lookups takes; the ones after them take none.
+    slow: Rc<RefCell<VecDeque<Duration>>>,
     stop: Rc<watch::Sender<bool>>,
 }
 
@@ -84,13 +90,18 @@ impl Bus for Script {
     async fn health(&self, source: ManagerSource) -> Result<(), ManagerNotSeen> {
         self.health.get(&source).copied().unwrap_or(Ok(()))
     }
-    async fn device_name(&self, _: ManagerSource, path: &str) -> anyhow::Result<Option<String>> {
+    fn device_name(&self, _: ManagerSource, path: &str) -> impl Future<Output = anyhow::Result<Option<String>>> + use<> {
         self.lookups.set(self.lookups.get() + 1);
-        if self.fail.get() > 0 {
-            self.fail.set(self.fail.get() - 1);
-            anyhow::bail!("lookup timed out");
+        let fails = self.fail.get() > 0;
+        self.fail.set(self.fail.get().saturating_sub(1));
+        let (slow, names, path) = (self.slow.borrow_mut().pop_front(), self.names.clone(), path.to_string());
+        async move {
+            if let Some(time) = slow {
+                tokio::time::sleep(time).await;
+            }
+            anyhow::ensure!(!fails, "lookup timed out");
+            Ok(names.borrow().get(&path).cloned())
         }
-        Ok(self.names.borrow().get(path).cloned())
     }
 }
 
@@ -101,6 +112,7 @@ struct Rig {
     names: Rc<RefCell<HashMap<String, String>>>,
     lookups: Rc<Cell<usize>>,
     fail: Rc<Cell<usize>>,
+    slow: Rc<RefCell<VecDeque<Duration>>>,
 }
 
 impl Rig {
@@ -112,15 +124,36 @@ impl Rig {
             names: Rc::new(RefCell::new(names)),
             lookups: Rc::new(Cell::new(0)),
             fail: Rc::new(Cell::new(0)),
+            slow: Rc::default(),
         }
+    }
+
+    /// The path `wlo1` with its wpa_supplicant interface at [`WPA_PATH`].
+    fn wpa() -> Self {
+        let rig = Self::new(&[("wlo1", IfaceRole::Wifi)]);
+        rig.names.borrow_mut().insert(WPA_PATH.into(), "wlo1".into());
+        rig
     }
 
     async fn run(&self, steps: Vec<Step>) -> Vec<ManagerEvent> {
         self.run_logged(0, steps).await.0
     }
 
+    /// Also the time of each stored event, from the start of the run.
+    async fn run_timed(&self, steps: Vec<Step>) -> Vec<(Duration, ManagerEvent)> {
+        let start = tokio::time::Instant::now();
+        let mut at = Vec::new();
+        let (stored, _) = self.run_with(0, steps, || at.push(start.elapsed())).await;
+        at.into_iter().zip(stored).collect()
+    }
+
     /// The same after `no_bus` failed tries to connect; also returns the lines for the log.
-    async fn run_logged(&self, mut no_bus: u32, steps: Vec<Step>) -> (Vec<ManagerEvent>, Vec<String>) {
+    async fn run_logged(&self, no_bus: u32, steps: Vec<Step>) -> (Vec<ManagerEvent>, Vec<String>) {
+        self.run_with(no_bus, steps, || {}).await
+    }
+
+    /// Calls `on_stored` at each stored event.
+    async fn run_with(&self, mut no_bus: u32, steps: Vec<Step>, mut on_stored: impl FnMut()) -> (Vec<ManagerEvent>, Vec<String>) {
         let (tx, rx) = watch::channel(false);
         let stop = Rc::new(tx);
         let mut script = Some(Script {
@@ -129,6 +162,7 @@ impl Rig {
             names: self.names.clone(),
             lookups: self.lookups.clone(),
             fail: self.fail.clone(),
+            slow: self.slow.clone(),
             stop: stop.clone(),
         });
         let open = || {
@@ -140,7 +174,11 @@ impl Rig {
         let lines = Arc::new(std::sync::Mutex::new(Vec::new()));
         let log = lines.clone();
         let log = Box::new(move |line| log.lock().unwrap().push(line));
-        run_with_log(open, || self.list.get(), |e| stored.push(e), log, rx, Duration::ZERO).await;
+        let emit = |e| {
+            on_stored();
+            stored.push(e);
+        };
+        run_with_log(open, || self.list.get(), emit, log, rx, Duration::ZERO).await;
         let lines = std::mem::take(&mut *lines.lock().unwrap());
         (stored, lines)
     }
@@ -381,7 +419,7 @@ fn disconnects(stored: &[ManagerEvent]) -> usize {
     stored.iter().filter(|e| e.change == ManagerChange::Disconnect && e.disconnect_reason == Some(2)).count()
 }
 
-/// Task 0677 round 2 (f1): failed lookups for status codes, and the time they took, stop no lookup of a disconnect.
+/// Task 0677 round 2 (f1): failed lookups for status codes stop no lookup of a disconnect.
 #[tokio::test(start_paused = true)]
 async fn failed_lookups_for_status_codes_do_not_lose_the_disconnect_after_them() {
     let rig = Rig::new(&[("wlo1", IfaceRole::Wifi)]);
@@ -477,6 +515,97 @@ async fn a_loop_of_refused_connections_is_bounded_and_takes_no_place_of_a_discon
     assert_eq!(lost, [rest(100, limits::PER_WINDOW), rest(200, limits::CONNECT_PER_WINDOW)], "one `gap` for each bound");
 }
 
+/// The time of the one disconnect in `stored`.
+fn disconnect_at(stored: &[(Duration, ManagerEvent)]) -> Option<Duration> {
+    stored.iter().find(|(_, e)| e.change == ManagerChange::Disconnect).map(|(at, _)| *at)
+}
+
+/// Task 0677 round 3 (f1): the lookup of a status code hangs, or is slow, and a disconnect comes 100 ms later. The
+/// store gives the time at the write, so the disconnect must be written at its signal. Tolerance: 1 ms, the clock.
+#[tokio::test(start_paused = true)]
+async fn a_lookup_of_a_status_code_that_hangs_or_is_slow_does_not_delay_a_disconnect() {
+    let signal = Duration::from_millis(100);
+    let call = managers::limits::CALL;
+    for (case, fails) in [("hangs", 1), ("slow", 0)] {
+        let rig = Rig::wpa();
+        rig.fail.set(fails);
+        rig.slow.borrow_mut().push_back(call);
+        let steps = vec![
+            Step::Msg(wpa(&[("AssocStatusCode", 17)])),
+            Step::Sleep(signal),
+            Step::Msg(wpa(&[("DisconnectReason", 2)])),
+            Step::Sleep(call),
+        ];
+        let stored = rig.run_timed(steps).await;
+        let at = disconnect_at(&stored).unwrap_or_else(|| panic!("{case}: no disconnect in {stored:?}"));
+        assert!(at >= signal && at - signal <= Duration::from_millis(1), "{case}: {at:?}");
+        let status = stored.iter().filter(|(_, e)| e.assoc_status == Some(17)).count();
+        let lost: u64 = stored.iter().filter_map(|(_, e)| e.lost).sum();
+        assert_eq!((status, lost), (1 - fails, fails as u64), "{case}: the code is stored, or counted: {stored:?}");
+    }
+}
+
+/// Task 0677 round 3: a flood of status codes that wait for a name is bounded and counted, and the stop request
+/// counts the ones that still wait.
+#[tokio::test(start_paused = true)]
+async fn status_codes_that_wait_for_a_name_at_the_stop_request_are_counted() {
+    let rig = Rig::wpa();
+    rig.slow.borrow_mut().push_back(managers::limits::CALL);
+    let total = limits::CONNECT_PER_WINDOW + 7;
+    let stored = rig.run((0..total).map(|_| Step::Msg(wpa(&[("AssocStatusCode", 17)]))).collect()).await;
+    assert_eq!(stored, [ManagerEvent::gap(ManagerSource::WpaSupplicant, total.into())]);
+}
+
+/// Task 0677 round 3 (f2): slow lookups of status codes, over `LOOKUP_TIME` together, take no lookup time of a disconnect.
+#[tokio::test(start_paused = true)]
+async fn the_lookup_time_of_status_codes_does_not_count_for_a_disconnect() {
+    let rig = Rig::wpa();
+    let call = Duration::from_millis(1900);
+    let devices = 11;
+    assert!(call * devices > limits::LOOKUP_TIME);
+    let mut steps = Vec::new();
+    for i in 0..devices {
+        rig.slow.borrow_mut().push_back(call);
+        steps.extend([Step::Msg(wpa_at(&format!("/device/{i}"), &[("AuthStatusCode", 1)])), Step::Sleep(call * 2)]);
+    }
+    steps.push(Step::Msg(wpa(&[("DisconnectReason", 2)])));
+    let stored = rig.run(steps).await;
+    assert_eq!(rig.lookups.get(), devices as usize + 1);
+    assert_eq!(disconnects(&stored), 1, "{stored:?}");
+}
+
+/// Task 0677 round 3 (f3): a new wpa_supplicant can give the path to another interface. A kept name, and a lookup
+/// that runs during the restart, are not used for its status codes.
+#[tokio::test(start_paused = true)]
+async fn an_owner_change_forgets_the_names_for_the_status_codes() {
+    const WPA: &str = "fi.w1.wpa_supplicant1";
+    let code = |c| Step::Msg(wpa(&[("AssocStatusCode", c)]));
+    for lookup_runs in [false, true] {
+        let rig = Rig::new(&[("wlo1", IfaceRole::Wifi), ("wlx1", IfaceRole::Wifi)]);
+        rig.names.borrow_mut().insert(WPA_PATH.into(), "wlo1".into());
+        if lookup_runs {
+            rig.slow.borrow_mut().push_back(managers::limits::CALL);
+        }
+        let restart = [Step::Msg(owner(WPA, true)), Step::Rename(WPA_PATH, "wlx1")];
+        let stored = rig.run([code(17)].into_iter().chain(restart).chain([code(18)]).collect()).await;
+        let codes: Vec<_> = stored.iter().filter_map(|e| Some((e.iface.as_deref()?, e.assoc_status?))).collect();
+        let lost: u64 = stored.iter().filter_map(|e| e.lost).sum();
+        let want = if lookup_runs { (vec![("wlx1", 18)], 1) } else { (vec![("wlo1", 17), ("wlx1", 18)], 0) };
+        assert_eq!((codes, lost), want, "lookup runs: {lookup_runs}");
+    }
+}
+
+/// Task 0677 round 3 (f3): a new wpa_supplicant gets its own tries.
+#[tokio::test(start_paused = true)]
+async fn an_owner_change_forgets_the_failed_lookups_of_the_status_codes() {
+    let rig = Rig::wpa();
+    rig.fail.set(limits::FAILED_LOOKUPS as usize);
+    let code = || Step::Msg(wpa(&[("AssocStatusCode", 17)]));
+    let failed = (0..limits::FAILED_LOOKUPS).map(|_| code());
+    let stored = rig.run(failed.chain([Step::Msg(owner("fi.w1.wpa_supplicant1", true)), code()]).collect()).await;
+    assert_eq!(stored.iter().filter(|e| e.assoc_status == Some(17)).count(), 1, "{stored:?}");
+}
+
 fn gap(lost: u64) -> ManagerEvent {
     ManagerEvent::gap(ManagerSource::NetworkManager, lost)
 }
@@ -549,6 +678,7 @@ async fn a_connection_that_ends_is_a_gap_for_each_source_and_a_new_connection() 
             names: Rc::default(),
             lookups: Rc::default(),
             fail: Rc::default(),
+            slow: Rc::default(),
             stop: stop.clone(),
         };
         async { Ok(s) }
@@ -574,8 +704,8 @@ async fn the_stop_request_ends_a_bus_call_that_hangs() {
             let _ = self.0.send(true);
             std::future::pending().await
         }
-        async fn device_name(&self, _: ManagerSource, _: &str) -> anyhow::Result<Option<String>> {
-            std::future::pending().await
+        fn device_name(&self, _: ManagerSource, _: &str) -> impl Future<Output = anyhow::Result<Option<String>>> + use<> {
+            std::future::pending()
         }
     }
     let (tx, rx) = watch::channel(false);
