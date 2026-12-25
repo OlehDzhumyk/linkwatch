@@ -393,8 +393,11 @@ async fn a_wrong_path_of_a_copied_session_is_not_an_error_of_the_service_file() 
         let e = dispatch(cfg, cli(args).cmd, service.path).await.unwrap_err().to_string();
         assert!(e.starts_with("session not found: ") && e.ends_with(wrong), "{args:?}: {e}");
     }
-    let got = run(&["analyze", right], &service);
-    assert!(dispatch(got.cfg.unwrap(), cli(&["analyze", right]).cmd, service.path).await.unwrap(), "the report");
+    // The current folder of a test is the one of the package.
+    for found in [right, "testdata/golden/one-path-wifi", "./testdata/golden/one-path-wifi"] {
+        let cfg = run(&["analyze", found], &service).cfg.unwrap_or_else(|e| panic!("{found}: {e}"));
+        assert!(dispatch(cfg, cli(&["analyze", found]).cmd, service.path).await.unwrap(), "{found}: the report");
+    }
     // An id, also as `./id`, can be in the data folder that only the file names.
     let needs_file: [&[&str]; 5] =
         [&["analyze"], &["support-report"], &["analyze", "id-1"], &["analyze", "./id-1"], &["compare", wrong, "id-1"]];
