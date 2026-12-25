@@ -25,6 +25,8 @@ pub(super) const LATE_WINDOW: Duration = Duration::from_secs(3);
 /// At most this many sockets wait for a late answer. A path without any answer sends 9 echoes per second (the gateway, the
 /// hop, 3 targets, and 4 over IPv6), so 27 wait: two paths fit, and of a third a part. More would take from the file limit.
 pub(super) const LATE_SOCKETS: usize = 64;
+/// A new TTL is stored after this many equal values in sequence: a provider with two routes gives two values in turn.
+pub(super) const TTL_EQUAL: u32 = 3;
 /// The bound of the echo events of one path: a minute with a late answer in each second is stored whole, then a sample of
 /// it: at most 8700 events in a day.
 pub(super) const ECHO_EVENTS: Bound = Bound { burst: 60, refill_ns: 10_000_000_000, report_ns: 60_000_000_000 };

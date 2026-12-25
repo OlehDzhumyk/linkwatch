@@ -135,6 +135,8 @@ pub(in crate::probe) struct Packet {
     pub len: usize,
     /// The reply stamp of the kernel.
     pub stamp: Option<SystemTime>,
+    /// The TTL, or the hop limit of IPv6.
+    pub ttl: Option<u8>,
 }
 
 /// What the error queue of one echo said so far.

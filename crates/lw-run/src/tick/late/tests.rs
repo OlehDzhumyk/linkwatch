@@ -4,8 +4,8 @@ use super::super::*;
 use super::keeper::Keeper;
 use super::*;
 use crate::fs_network_facts::{ctx_on, events_so_far};
-use crate::model::{EchoKind, Link6, ProbeRefusal, ReaderState, RefusedBy};
-use lw_sense::probe::late::Hops;
+use crate::model::{EchoKind, Link6, ProbeRefusal, ReaderState, RefusedBy, ReplyTtl};
+use lw_sense::probe::late::{Asked, Hops};
 
 const GW: IpAddr = IpAddr::V4(Ipv4Addr::new(192, 0, 2, 1));
 const HOP: Ipv4Addr = Ipv4Addr::new(100, 64, 0, 1);
@@ -110,35 +110,42 @@ async fn each_echo_knows_its_place_and_the_hops_of_its_family() {
     assert_eq!(asked, want);
 }
 
-/// H6: the kernel that refuses the option is `failed` after three ticks; one socket without it is enough. A tick
-/// without an echo says nothing.
+/// H6: the kernel that refuses an option is `failed` after three ticks; one socket without it is enough. Each option has
+/// its own reader. A tick without an echo says nothing.
 #[tokio::test]
-async fn a_kernel_without_the_error_queue_is_a_failed_reader() {
-    let no: Option<Result<(), ErrorKind>> = Some(Err(ErrorKind::PermissionDenied));
+async fn a_kernel_without_an_option_is_a_failed_reader() {
+    let (yes, no) = (Ok(()), Err(ErrorKind::PermissionDenied));
+    let (on, failed) = (Some(ReaderState::On), Some(ReaderState::Failed));
+    let both = Some(Asked { errors: yes, ttl: yes });
     let rows = [
-        ("all sockets have it", vec![Some(Ok(())), None], Some(ReaderState::On)),
-        ("the last socket does not", vec![Some(Ok(())), no], Some(ReaderState::Failed)),
-        ("the first socket does not", vec![no, Some(Ok(()))], Some(ReaderState::Failed)),
-        ("no echo was sent", vec![None], None),
+        ("all sockets have both", vec![both, None], (on, on)),
+        ("the last socket has no errors", vec![both, Some(Asked { errors: no, ttl: yes })], (failed, on)),
+        ("the first socket has no TTL", vec![Some(Asked { errors: yes, ttl: no }), both], (on, failed)),
+        ("no echo was sent", vec![None], (None, None)),
     ];
-    for (case, sockets, want) in rows {
+    for (case, sockets, (errors, ttl)) in rows {
         let dir = tempfile::tempdir().unwrap();
         let (ctx, _stop) = ctx_on(dir.path(), &["eth0"], Config::default()).await;
         let mut feed = ctx.live.feed.subscribe();
         let net = TickNet::default();
         for _ in 0..3 {
-            for errors in &sockets {
-                assert_eq!(
-                    net.keep("eth0", place(), Echoed { result: ProbeResult::ok(1.0), errors: *errors, waiting: None }),
-                    ProbeResult::ok(1.0)
-                );
+            for asked in &sockets {
+                let e = Echoed { result: ProbeResult::ok(1.0), asked: *asked, ttl: None, waiting: None };
+                assert_eq!(net.keep("eth0", GW, place(), e), ProbeResult::ok(1.0));
             }
             net.end_of_tick(&ctx);
         }
-        let state = |e| if let EventKind::ReaderState(e) = e { Some((e.reader, e.state)) } else { None };
-        let said: Vec<_> = events_so_far(&ctx, &mut feed).await.into_iter().filter_map(state).collect();
-        let want = if cfg!(target_os = "linux") { want } else { want.map(|s| if s == ReaderState::On { s } else { ReaderState::NotHere }) };
-        assert_eq!(said.last().copied(), want.map(|s| (ReaderName::EchoErrors, s)), "{case}: {said:?}");
+        let mut said = std::collections::BTreeMap::new();
+        for e in events_so_far(&ctx, &mut feed).await {
+            if let EventKind::ReaderState(e) = e {
+                said.insert(e.reader, e.state);
+            }
+        }
+        let here = |s: ReaderState| if s == ReaderState::Failed && !cfg!(target_os = "linux") { ReaderState::NotHere } else { s };
+        let want = [(ReaderName::EchoErrors, errors), (ReaderName::EchoTtl, ttl)];
+        for (reader, state) in want {
+            assert_eq!(said.get(&reader).copied(), state.map(here), "{case}: {reader:?}");
+        }
     }
 }
 
@@ -259,4 +266,83 @@ async fn the_end_of_the_run_stores_the_held_answer() {
     net.end_of_run(&ctx);
     let got = stored(&ctx, &mut feed).await;
     assert_eq!((got.len(), got.last()), (61, Some(&reply("eth0", 60))));
+}
+
+fn ttl_of(iface: &str, probe: EchoKind, index: usize, from: IpAddr, ttl: u8) -> Arrived {
+    Arrived { iface: iface.into(), at: EchoAt::new(probe, index, Hops::default()), from, ttl }
+}
+
+/// H5: three equal values in sequence that differ from the stored one give one event.
+#[test]
+fn a_ttl_is_stored_after_three_equal_values() {
+    let run = |ttls: &[u8]| {
+        let mut k = Keeper::default();
+        let step = |ttl: &u8| k.ttl(&ttl_of("eth0", EchoKind::Gw, 0, GW, *ttl), 0);
+        let of = |e| if let EventKind::ReplyTtl(t) = e { (t.before, t.ttl) } else { panic!("{e:?}") };
+        ttls.iter().filter_map(step).map(of).collect::<Vec<_>>()
+    };
+    assert_eq!(run(&[64, 64]), []);
+    assert_eq!(run(&[64; 9]), [(None, 64)], "one event, not one per answer");
+    assert_eq!(run(&[64, 63, 64, 63, 64, 63, 64, 63]), [], "two routes in turn");
+    assert_eq!(run(&[64, 64, 64, 63, 64, 63, 64, 63, 63]), [(None, 64)]);
+    assert_eq!(run(&[64, 64, 64, 63, 63, 64, 63, 63, 63, 63]), [(None, 64), (Some(64), 63)]);
+    assert_eq!(run(&[64, 64, 64, 63, 63, 62, 62, 62, 64, 64, 64]), [(None, 64), (Some(64), 62), (Some(62), 64)]);
+}
+
+/// H5: each target of each path has its own value, and a new address starts again.
+#[test]
+fn each_target_has_its_own_ttl() {
+    let mut k = Keeper::default();
+    let other: IpAddr = HOP.into();
+    let targets = [
+        ("eth0", EchoKind::Internet, 0, GW, 57),
+        ("eth0", EchoKind::Internet, 1, GW, 58),
+        ("eth0", EchoKind::Internet6, 0, GW, 59),
+        ("wlo1", EchoKind::Internet, 0, GW, 60),
+    ];
+    let mut round = |targets: &[(&str, EchoKind, usize, IpAddr, u8)]| {
+        let mut out = Vec::new();
+        for _ in 0..3 {
+            for (iface, probe, index, from, ttl) in targets {
+                out.extend(k.ttl(&ttl_of(iface, *probe, *index, *from, *ttl), 0));
+            }
+        }
+        let of = |e| if let EventKind::ReplyTtl(t) = e { (t.iface, t.probe, t.index, t.before, t.ttl) } else { panic!("{e:?}") };
+        out.into_iter().map(of).collect::<Vec<_>>()
+    };
+    let want = targets.map(|(iface, probe, index, _, ttl)| (iface.to_string(), probe, u32::try_from(index).unwrap(), None, ttl));
+    assert_eq!(round(&targets), want);
+    let moved = [("eth0", EchoKind::Internet, 0, other, 57)];
+    assert_eq!(round(&moved), [("eth0".to_string(), EchoKind::Internet, 0, None, 57)], "another address");
+}
+
+/// Both events have one bound. A change of the TTL that it leaves out is not forgotten: it comes when there is a place.
+#[test]
+fn a_ttl_that_the_bound_left_out_comes_later() {
+    const S: u64 = 1_000_000_000;
+    let mut k = Keeper::default();
+    let start = 1_000 * S;
+    for i in 0..60 {
+        assert!(k.late(reply("eth0", i), start).is_some());
+    }
+    let mut ttl = |at| k.ttl(&ttl_of("eth0", EchoKind::Gw, 0, GW, 64), at);
+    assert_eq!([start, start, start].map(&mut ttl), [None, None, None]);
+    let later = start + 11 * S;
+    let want = ReplyTtl { iface: "eth0".into(), probe: EchoKind::Gw, index: 0, ttl: 64, before: None, left_out: Some(1) };
+    assert_eq!([later, later, later].map(ttl), [None, None, Some(EventKind::ReplyTtl(want))]);
+}
+
+/// The TTL of an answer goes from the echo to the session.
+#[tokio::test]
+async fn the_ttl_of_three_ticks_is_an_event() {
+    let dir = tempfile::tempdir().unwrap();
+    let (ctx, _stop) = ctx_on(dir.path(), &["eth0"], Config::default()).await;
+    let mut feed = ctx.live.feed.subscribe();
+    let net = TickNet::default();
+    for _ in 0..3 {
+        net.keep("eth0", GW, place(), Echoed { result: ProbeResult::ok(1.0), asked: None, ttl: Some(63), waiting: None });
+        net.end_of_tick(&ctx);
+    }
+    let want = ReplyTtl { iface: "eth0".into(), probe: EchoKind::Internet, index: 2, ttl: 63, before: None, left_out: None };
+    assert_eq!(events_so_far(&ctx, &mut feed).await, [EventKind::ReplyTtl(want)]);
 }

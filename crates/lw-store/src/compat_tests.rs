@@ -549,6 +549,14 @@ fn trace_events() -> Vec<EventKind> {
             lost: Some(1),
         }),
         RouterFacts(router_facts()),
+        ReplyTtl(crate::model::ReplyTtl {
+            iface: text(),
+            probe: crate::model::EchoKind::Gw,
+            index: 1,
+            ttl: 1,
+            before: Some(1),
+            left_out: Some(1),
+        }),
         LateReply(crate::model::LateReply {
             iface: text(),
             probe: crate::model::EchoKind::Gw,
@@ -777,6 +785,7 @@ fn the_samples_have_every_record_and_event_kind() {
         E::ReaderState(_) => "reader_state",
         E::RadioNotice(_) => "radio_notice",
         E::LateReply(_) => "late_reply",
+        E::ReplyTtl(_) => "reply_ttl",
         E::RouterFacts(_) => "router_facts",
     );
 }

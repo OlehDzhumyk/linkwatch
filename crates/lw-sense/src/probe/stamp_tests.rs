@@ -118,7 +118,10 @@ fn only_an_echo_of_the_tick_asks_for_the_icmp_errors() {
         ask(&sock);
         getsockopt(&sock, sockopt::Ipv6RecvErr).unwrap()
     };
-    let plain = |s: &Socket| assert!(!Stamps::ask(s).errors);
-    let tick = |s: &Socket| assert_eq!(Stamps::ask_all(s).1, Ok(()));
+    let plain = |s: &Socket| {
+        let stamps = Stamps::ask(s);
+        assert!(!stamps.errors && !stamps.ttl);
+    };
+    let tick = |s: &Socket| assert_eq!(Stamps::ask_all(s).1, Asked { errors: Ok(()), ttl: Ok(()) });
     assert_eq!((four(plain), six(plain), four(tick), six(tick)), (false, false, true, true));
 }

@@ -14,6 +14,7 @@ import type { PathState } from "./PathState.js";
 import type { PublicAddrEvent } from "./PublicAddrEvent.js";
 import type { RadioNoticeEvent } from "./RadioNoticeEvent.js";
 import type { ReaderStateEvent } from "./ReaderStateEvent.js";
+import type { ReplyTtl } from "./ReplyTtl.js";
 import type { RetentionEvent } from "./RetentionEvent.js";
 import type { RouterFactsEvent } from "./RouterFactsEvent.js";
 import type { RtnlEvent } from "./RtnlEvent.js";
@@ -52,4 +53,4 @@ iface?: string,
 /**
  * What the sensor saw (task 0334). Old session files have none.
  */
-cause?: HostAlertCause, } | { "kind": "security", detector: string, severity: string, iface?: string, detail: string, } | { "kind": "network_info", fingerprint: NetworkFingerprint, } | { "kind": "rtnl" } & RtnlEvent | { "kind": "dhcp_lease" } & DhcpLeaseEvent | { "kind": "uevent" } & UeventEvent | { "kind": "network_change" } & NetworkChange | { "kind": "retention" } & RetentionEvent | { "kind": "log_fact" } & LogFact | { "kind": "readiness", level: StartReadiness, } | { "kind": "evidence_level" } & EvidenceLevelEvent | { "kind": "mark" } & Mark | { "kind": "manager" } & ManagerEvent | { "kind": "public_addr" } & PublicAddrEvent | { "kind": "signals" } & SignalSet | { "kind": "reader_state" } & ReaderStateEvent | { "kind": "radio_notice" } & RadioNoticeEvent | { "kind": "router_facts" } & RouterFactsEvent | { "kind": "late_reply" } & LateReply | { "kind": "unknown" };
+cause?: HostAlertCause, } | { "kind": "security", detector: string, severity: string, iface?: string, detail: string, } | { "kind": "network_info", fingerprint: NetworkFingerprint, } | { "kind": "rtnl" } & RtnlEvent | { "kind": "dhcp_lease" } & DhcpLeaseEvent | { "kind": "uevent" } & UeventEvent | { "kind": "network_change" } & NetworkChange | { "kind": "retention" } & RetentionEvent | { "kind": "log_fact" } & LogFact | { "kind": "readiness", level: StartReadiness, } | { "kind": "evidence_level" } & EvidenceLevelEvent | { "kind": "mark" } & Mark | { "kind": "manager" } & ManagerEvent | { "kind": "public_addr" } & PublicAddrEvent | { "kind": "signals" } & SignalSet | { "kind": "reader_state" } & ReaderStateEvent | { "kind": "radio_notice" } & RadioNoticeEvent | { "kind": "router_facts" } & RouterFactsEvent | { "kind": "late_reply" } & LateReply | { "kind": "reply_ttl" } & ReplyTtl | { "kind": "unknown" };

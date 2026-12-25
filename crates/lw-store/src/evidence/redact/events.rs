@@ -5,8 +5,8 @@
 use super::{Obj, Redactor, Section, codes, link};
 use crate::model::{
     DhcpLeaseEvent, EventKind, EvidenceLevelEvent, HopClass, LateReply, LeaseHost, LeaseInfo, LogFact, ManagerEvent, Mark, NetworkChange,
-    PathTrace, PmtuEvent, PmtuSize, PublicAddrEvent, RadioNoticeEvent, ReaderStateEvent, RetentionEvent, RouterFactsEvent, RtnlEvent,
-    SignalSet, TraceHop, UeventEvent,
+    PathTrace, PmtuEvent, PmtuSize, PublicAddrEvent, RadioNoticeEvent, ReaderStateEvent, ReplyTtl, RetentionEvent, RouterFactsEvent,
+    RtnlEvent, SignalSet, TraceHop, UeventEvent,
 };
 use chrono::{DateTime, Utc};
 use serde_json::Value;
@@ -87,6 +87,7 @@ impl Redactor {
             EventKind::RadioNotice(n) => radio_notice(o("radio_notice"), n),
             EventKind::RouterFacts(f) => router_facts(o("router_facts"), f),
             EventKind::LateReply(l) => late_reply(o("late_reply"), l),
+            EventKind::ReplyTtl(t) => reply_ttl(o("reply_ttl"), t),
             // Codes and a time. They belong into `levels` of the bundle (ADR 0018 D3), which no version fills yet.
             EventKind::EvidenceLevel(EvidenceLevelEvent { level: _, configured: _, until: _, why: _, not_met: _ }) => o("evidence_level"),
             // A kind of a newer version: nobody knows what is in it.
@@ -151,6 +152,12 @@ fn radio_notice(o: Obj, n: &RadioNoticeEvent) -> Obj {
 fn late_reply(o: Obj, l: &LateReply) -> Obj {
     let LateReply { iface, probe, index, tick, rtt_ms, left_out } = l;
     o.put("iface", iface).put("probe", probe).put("index", index).put("tick", tick).put("rtt_ms", rtt_ms).put("left_out", left_out)
+}
+
+/// Task 0668, as [`late_reply`].
+fn reply_ttl(o: Obj, t: &ReplyTtl) -> Obj {
+    let ReplyTtl { iface, probe, index, ttl, before, left_out } = t;
+    o.put("iface", iface).put("probe", probe).put("index", index).put("ttl", ttl).put("before", before).put("left_out", left_out)
 }
 
 /// Task 0687: only the path. A guest reads the same bundle, and an open firewall, a count of open ports or their

@@ -5,8 +5,8 @@ use super::{drop_network_addresses, hide_addresses, scrub_in_place};
 use crate::api::guest_names::GuestNames;
 use crate::model::{
     DhcpLeaseEvent, EventKind, EvidenceLevelEvent, LateReply, LeaseHost, LeaseInfo, LogFact, ManagerEvent, Mark, NetworkChange, PathTrace,
-    PmtuEvent, PmtuSize, PublicAddrEvent, RadioNoticeEvent, ReaderStateEvent, RetentionDeletion, RetentionEvent, RouterFactsEvent,
-    RtnlEvent, SignalSet, TraceHop, UeventEvent,
+    PmtuEvent, PmtuSize, PublicAddrEvent, RadioNoticeEvent, ReaderStateEvent, ReplyTtl, RetentionDeletion, RetentionEvent,
+    RouterFactsEvent, RtnlEvent, SignalSet, TraceHop, UeventEvent,
 };
 use std::net::Ipv4Addr;
 
@@ -66,6 +66,7 @@ pub(super) fn strip_event(ev: &mut EventKind, names: &GuestNames) {
         | EventKind::RadioNotice(RadioNoticeEvent { notice: _, iface: _, packets: _, of: _, lost: _ })
         // Task 0668: numbers and a place in the config, without the address of the target.
         | EventKind::LateReply(LateReply { iface: _, probe: _, index: _, tick: _, rtt_ms: _, left_out: _ })
+        | EventKind::ReplyTtl(ReplyTtl { iface: _, probe: _, index: _, ttl: _, before: _, left_out: _ })
         // `Unknown` holds no field.
         | EventKind::Unknown => {}
         EventKind::Manager(m) => keep_manager(m),

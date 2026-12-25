@@ -218,8 +218,11 @@ fn a_bundle_has_the_refusal_of_a_probe_and_the_wrong_answers() {
 /// Task 0668: the detail of an echo is numbers and a place in the config, so the bundle has each field.
 #[test]
 fn a_bundle_has_the_echo_events_whole() {
-    let rows = [json!({"kind": "late_reply", "iface": "wlo1", "probe": "internet6", "index": 2, "tick": "2026-03-01T11:59:58Z",
-        "rtt_ms": 1312.5, "left_out": 7})];
+    let rows = [
+        json!({"kind": "late_reply", "iface": "wlo1", "probe": "internet6", "index": 2, "tick": "2026-03-01T11:59:58Z",
+        "rtt_ms": 1312.5, "left_out": 7}),
+        json!({"kind": "reply_ttl", "iface": "wlo1", "probe": "gw", "index": 0, "ttl": 63, "before": 64, "left_out": 3}),
+    ];
     for event in rows {
         let mut want = event.clone();
         (want["type"], want["ts"]) = (want["kind"].take(), TS.into());

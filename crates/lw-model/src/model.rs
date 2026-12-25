@@ -349,7 +349,7 @@ pub use transport_counters::{
 mod reader_state; // task 0667
 pub use reader_state::{ReaderName, ReaderState, ReaderStateEvent, ReaderWhy, reader_state_at_end};
 mod probe_detail; // task 0668
-pub use probe_detail::{EchoKind, LateReply, ProbeRefusal, RefusedBy};
+pub use probe_detail::{EchoKind, LateReply, ProbeRefusal, RefusedBy, ReplyTtl};
 mod router_facts; // task 0687
 pub use router_facts::{NoFactCause, NoFacts, RouterConnection, RouterFactsEvent};
 mod speed;

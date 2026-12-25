@@ -43,11 +43,23 @@ struct Said {
     tick: DateTime<Utc>,
     /// Whether the kernel gives the ICMP errors in this tick; a refusal of one socket is kept. `None`: no echo was sent.
     errors: Option<Result<(), ErrorKind>>,
+    /// The same for the TTL of the answers.
+    ttl: Option<Result<(), ErrorKind>>,
+    /// The TTL of each answer in time of this tick.
+    ttls: Vec<Arrived>,
     /// The waits for a late answer; each one ends after [`LATE_WINDOW`]. A drop ends them all.
     waits: JoinSet<Option<LateReply>>,
     /// The late answers since the end of the last tick.
     replies: Vec<LateReply>,
     keeper: Keeper,
+}
+
+/// The TTL of one answer.
+struct Arrived {
+    iface: String,
+    at: EchoAt,
+    from: IpAddr,
+    ttl: u8,
 }
 
 impl Said {
@@ -78,21 +90,28 @@ impl TickNet {
         self.said.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn keep(&self, iface: &str, at: EchoAt, e: Echoed) -> ProbeResult {
+    fn keep(&self, iface: &str, dst: IpAddr, at: EchoAt, e: Echoed) -> ProbeResult {
         let mut said = self.said();
-        said.errors = worst(said.errors, e.errors);
+        said.errors = worst(said.errors, e.asked.map(|a| a.errors));
+        said.ttl = worst(said.ttl, e.asked.map(|a| a.ttl));
+        said.ttls.extend(e.ttl.map(|ttl| Arrived { iface: iface.to_string(), at, from: dst, ttl }));
         if let Some(w) = e.waiting {
             said.wait_for(iface, at, w.answer(LATE_WINDOW));
         }
         e.result
     }
 
-    /// Stores the late answers that are here.
-    fn store_replies(&self, ctx: &Ctx) {
+    /// Stores the changes of the TTL, and the late answers that are here.
+    fn store_events(&self, ctx: &Ctx) {
         let mut said = self.said();
         said.reap();
         let now = mono_ns();
         ctx.emit_all(said.keeper.due(now));
+        for a in std::mem::take(&mut said.ttls) {
+            if let Some(ev) = said.keeper.ttl(&a, now) {
+                ctx.emit(ev);
+            }
+        }
         for reply in std::mem::take(&mut said.replies) {
             if let Some(ev) = said.keeper.late(reply, now) {
                 ctx.emit(ev);
@@ -115,7 +134,7 @@ impl Echo4 for TickNet {
     }
 
     async fn echo4_at(&self, iface: &str, dst: IpAddr, timeout: Duration, at: EchoAt) -> ProbeResult {
-        self.keep(iface, at, icmp::ping_in_tick(iface, dst, timeout, at).await)
+        self.keep(iface, dst, at, icmp::ping_in_tick(iface, dst, timeout, at).await)
     }
 
     fn start_of_tick(&self, at: DateTime<Utc>) {
@@ -123,15 +142,20 @@ impl Echo4 for TickNet {
     }
 
     fn end_of_tick(&self, ctx: &Ctx) {
-        let errors = self.said().errors.take();
-        if let Some(r) = errors {
-            ctx.note_read(ReaderName::EchoErrors, None, source_read(cfg!(target_os = "linux"), r.map_err(Into::into)));
+        let (errors, ttl) = {
+            let mut said = self.said();
+            (said.errors.take(), said.ttl.take())
+        };
+        for (reader, asked) in [(ReaderName::EchoErrors, errors), (ReaderName::EchoTtl, ttl)] {
+            if let Some(r) = asked {
+                ctx.note_read(reader, None, source_read(cfg!(target_os = "linux"), r.map_err(Into::into)));
+            }
         }
-        self.store_replies(ctx);
+        self.store_events(ctx);
     }
 
     fn end_of_run(&self, ctx: &Ctx) {
-        self.store_replies(ctx);
+        self.store_events(ctx);
         ctx.emit_all(self.said().keeper.flush());
     }
 }
@@ -142,7 +166,7 @@ impl Net6 for TickNet {
     }
 
     async fn echo_at(&self, iface: &str, dst: Ipv6Addr, timeout: Duration, at: EchoAt) -> ProbeResult {
-        self.keep(iface, at, icmp6::ping_in_tick(iface, dst, timeout, at).await)
+        self.keep(iface, dst.into(), at, icmp6::ping_in_tick(iface, dst, timeout, at).await)
     }
 
     fn connect(&self, iface: &str, dst: SocketAddrV6, timeout: Duration) -> impl Future<Output = ProbeResult> + Send {

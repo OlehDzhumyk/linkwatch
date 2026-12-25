@@ -39,7 +39,7 @@ impl Queues for Script {
     fn packet(&mut self, _: &mut [u8]) -> io::Result<Packet> {
         match self.recv.pop_front() {
             None => Err(io::ErrorKind::WouldBlock.into()),
-            Some(Answer::Packet(len)) => Ok(Packet { len, stamp: None }),
+            Some(Answer::Packet(len)) => Ok(Packet { len, stamp: None, ttl: None }),
             Some(Answer::Error(errno, entries)) => {
                 self.queue.extend(entries);
                 Err(io::Error::from_raw_os_error(errno))

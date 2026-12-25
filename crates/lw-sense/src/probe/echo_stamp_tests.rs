@@ -199,7 +199,7 @@ async fn an_echo_of_the_tick_says_who_refused_it() {
     for (ip, icmp_type, code) in [(V4, 3, 3), (V6, 1, 4)] {
         let closed = UdpSocket::bind((ip, 0)).await.unwrap().local_addr().unwrap();
         let r = in_tick(socket_to(closed), Duration::from_secs(2)).await;
-        assert_eq!(r.errors, Some(Ok(())), "{ip}");
+        assert_eq!(r.asked, Some(Asked { errors: Ok(()), ttl: Ok(()) }), "{ip}");
         let refused = Some(ProbeRefusal { by: RefusedBy::Own, icmp_type, code });
         assert_eq!(r.result, ProbeResult { refused, ..ProbeResult::fail("refused") }, "{ip}");
         let silent = UdpSocket::bind((ip, 0)).await.unwrap();
@@ -234,8 +234,8 @@ async fn a_refused_option_does_not_change_the_probe() {
     ours.set_nonblocking(true).unwrap();
     peer.send(PONG).unwrap();
     let r = in_tick(ours, Duration::from_secs(2)).await;
-    assert!(matches!(r.errors, Some(Err(_))), "{r:?}");
-    assert!(r.result.ok && r.result.rtt_ms.is_some() && r.result.refused.is_none(), "{r:?}");
+    assert!(matches!(r.asked, Some(Asked { errors: Err(_), ttl: Err(_) })), "{r:?}");
+    assert!(r.result.ok && r.result.rtt_ms.is_some() && r.result.refused.is_none() && r.ttl.is_none(), "{r:?}");
 }
 
 /// V18: an answer to another echo is ignored and counted.
@@ -304,6 +304,29 @@ async fn a_flood_ends_the_wait() {
     let begin = Instant::now();
     assert_eq!(tokio::join!(waiting.answer(Duration::from_secs(20)), flood).0, None);
     assert!(begin.elapsed() < Duration::from_secs(10), "{:?}", begin.elapsed());
+}
+
+/// Task 0668, A3: the TTL of the answer, as the peer set it. The one of a packet of another echo is not taken.
+#[tokio::test]
+async fn an_echo_of_the_tick_has_the_ttl_of_its_answer() {
+    for ip in [V4, V6] {
+        let peer = UdpSocket::bind((ip, 0)).await.unwrap();
+        let sock = socket_to(peer.local_addr().unwrap());
+        let ttl = |n: u8| match ip {
+            IpAddr::V4(_) => setsockopt(&peer, sockopt::Ipv4Ttl, &n.into()).unwrap(),
+            IpAddr::V6(_) => setsockopt(&peer, sockopt::Ipv6Ttl, &n.into()).unwrap(),
+        };
+        let answered = async {
+            let (_, from) = peer.recv_from(&mut [0u8; 32]).await.unwrap();
+            ttl(99);
+            peer.send_to(b"another echo", from).await.unwrap();
+            ttl(57);
+            peer.send_to(PONG, from).await.unwrap();
+        };
+        let r = tokio::join!(in_tick(sock, Duration::from_secs(2)), answered).0;
+        assert!(r.result.ok, "{r:?}");
+        assert_eq!(r.ttl, Some(57), "{ip}");
+    }
 }
 
 /// Only an echo that left this host and has no answer waits: not an answered, a refused or an unsent one.

@@ -173,6 +173,8 @@ pub enum EventKind {
     RouterFacts(crate::RouterFactsEvent),
     /// An answer to an echo of the tick came after its time limit (task 0668). No event: see [`crate::LateReply`].
     LateReply(crate::LateReply),
+    /// The TTL of the answers of one target of the tick, at the start and at a change (task 0668).
+    ReplyTtl(crate::ReplyTtl),
     /// An event kind written by a newer version. Readers keep the line instead of dropping it.
     #[serde(other)]
     Unknown,

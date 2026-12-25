@@ -5,6 +5,7 @@ use super::ms;
 use super::stamp::Stamps;
 use crate::clock::{boot_ns, mono_ns};
 use crate::model::EchoKind;
+use std::io::ErrorKind;
 use std::net::IpAddr;
 use std::time::Duration;
 use tokio::net::UdpSocket;
@@ -36,6 +37,15 @@ impl EchoAt {
     pub fn new(probe: EchoKind, index: usize, hops: Hops) -> Self {
         Self { probe, index: u32::try_from(index).unwrap_or(u32::MAX), hops }
     }
+}
+
+/// What the kernel said to the two options that only an echo of the tick asks for. A refused option changes no result.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Asked {
+    /// The ICMP errors: `IP_RECVERR`, `IPV6_RECVERR`.
+    pub errors: Result<(), ErrorKind>,
+    /// The TTL of the answer: `IP_RECVTTL`, `IPV6_RECVHOPLIMIT`.
+    pub ttl: Result<(), ErrorKind>,
 }
 
 /// The time by which the host slept since it started.

@@ -390,6 +390,14 @@ fn a_guest_keeps_the_interface_names_the_source_codes_and_the_router_states() {
             rtt_ms: 1312.5,
             left_out: Some(7),
         })),
+        Record::Event(EventKind::ReplyTtl(crate::model::ReplyTtl {
+            iface: "wlo1".into(),
+            probe: crate::model::EchoKind::Gw,
+            index: 0,
+            ttl: 63,
+            before: Some(64),
+            left_out: Some(3),
+        })),
         // Task 0667: codes and counts; a guest sees what was not read.
         Record::Event(EventKind::ReaderState(crate::model::ReaderStateEvent {
             reader: crate::model::ReaderName::DnsServers,
