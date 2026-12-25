@@ -28,5 +28,5 @@ Each test is red with its mutation from the review.
 
 ## Follow-ups
 
-- The UI text `pb.p9.start` (`src/web/ui/src/locale_en.ts`, `locale_uk.ts`) says `linkwatch check --deep.` without `sudo`; `docs/PLAYBOOKS.md` P9 now has it.
+- The UI text `pb.p9.start` (`src/web/ui/src/locale_en.ts`, `locale_uk.ts`) says `linkwatch check --deep.` without `sudo`; `docs/PLAYBOOKS.md` P9 now has `sudo -u linkwatch` (as root the check hides `icmp permission` and `data dir` faults).
 - A wrong relative path needs the data folder (`lw_session::access`), so for a user without rights it is still an error of the rights: `copies/x` names the service file, `../x` can say "permission denied" when the data folder is closed.

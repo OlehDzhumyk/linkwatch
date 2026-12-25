@@ -157,7 +157,8 @@ The package:
 
 The file `/etc/sysctl.d/90-linkwatch.conf` sets these values:
 - `net.ipv4.ping_group_range = 0 2147483647`. This lets the service send ICMP echo without
-  root rights. `sudo linkwatch check` reports `icmp permission` FAIL if this value is missing.
+  root rights. `sudo -u linkwatch linkwatch check` reports `icmp permission` FAIL if this
+  value is missing. `sudo linkwatch check` runs as root and never shows this FAIL.
 - `net.ipv4.conf.all.arp_ignore = 1` and `net.ipv4.conf.all.arp_announce = 2`. The kernel
   answers ARP only on the interface that owns the address.
 - `net.ipv4.conf.all.rp_filter = 2` and `net.ipv4.conf.default.rp_filter = 2`. The kernel

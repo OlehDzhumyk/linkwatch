@@ -216,7 +216,7 @@ For users:
 - [**Playbooks**](docs/PLAYBOOKS.md): what to do for a symptom.
 - [**Limits**](docs/LIMITS.md): what linkwatch cannot see.
 - [**Features**](docs/FEATURES.md): reference of the probes, the router check, the configuration rules, the site file and the web API.
-- [**Advisor**](docs/ADVISOR.md): the codes of `sudo linkwatch check`.
+- [**Advisor**](docs/ADVISOR.md): the codes of `sudo -u linkwatch linkwatch check`.
 - [**Changelog**](CHANGELOG.md).
 
 For developers: [Architecture](docs/ARCHITECTURE.md), [Module contracts](docs/CONTRACTS.md), [Decisions](docs/adr/), [Roadmap](docs/ROADMAP.md), [Adding a UI language](docs/I18N.md), [Failure scenarios](docs/FAILURE-SCENARIOS.md), [Host isolation scenarios](docs/HOST-ISOLATION-SCENARIOS.md), [Diagnostics methods](docs/DIAGNOSTICS-METHODS.md), [Incident attribution](docs/INCIDENT-ATTRIBUTION.md), [Support report design](docs/SUPPORT-REPORT-DESIGN.md), [UI design](docs/UI-DESIGN.md), [UI demo](docs/ui-demo.md), [Store limits](docs/STORE.md), [Deployment scenarios](docs/DEPLOYMENT-SCENARIOS.md).
