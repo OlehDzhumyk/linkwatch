@@ -117,9 +117,12 @@ pub struct WifiStation {
     /// then says 0).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dtim_period: Option<u8>,
-    /// Frames sent per priority class since the association: the base of the two fields below. Absent: the driver
-    /// gives no counts per class, or it sends frames past the per-class count: the sum of the classes was then far
-    /// below `tx_packets`. A 0 of one class is a count.
+    /// Frames sent per priority class since the association: the base of the two fields below. A 0 of one
+    /// class is a count. Absent, for one of these causes:
+    /// - The driver gives no counts per class, or no `tx_packets` to compare them with.
+    /// - Too few frames to know: `tx_packets` is below 1024, after a new association or after its wrap. A later line
+    ///   has the earlier frames too.
+    /// - The driver sends frames past the per-class count: the sum of the classes was far below `tx_packets`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tx_class_frames: Option<TxClassCounts>,
     /// Repeated sends per priority class since the association, without the first try. Absent: as

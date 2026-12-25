@@ -27,6 +27,15 @@ const OTHER_TIDS: [u16; 9] = [8, 9, 10, 11, 12, 13, 14, 15, 16];
 /// frames are outside the classes: power save of the kernel sends two null frames around a burst, so 3 is possible.
 const MAX_FRAMES_PER_CLASS_FRAME: u64 = 4;
 
+/// Below this frame count the classes prove nothing. With the same offload some frames at the start of an association
+/// have a class: management frames, the frames before the keys, and the data while a block acknowledgement session
+/// starts (`ieee80211_8023_xmit` then uses the slow path). Their sum passes the rule above while the offloaded frames
+/// are few, and a class would show a false 0. The minimum must be more than `MAX_FRAMES_PER_CLASS_FRAME` times that sum:
+/// 1024 is right for a sum up to 255. The paths are from the source of Linux 6.8. The 255 is an estimate, not a
+/// measurement: about 10 frames for the connection, and two session starts of 10 ms at 100 Mbit/s with 80 frames each.
+/// No count is lost: the counters are cumulative, so the first stored line has the earlier frames too.
+const MIN_FRAMES_TO_JUDGE_CLASSES: u64 = 1024;
+
 /// Sets the fields of task 0685 in `st` from the STA_INFO attributes `info`.
 pub(super) fn apply(info: &[Attr<'_>], st: &mut WifiStation) {
     let u32_of = |k| find(info, k).and_then(|a| a.u32());
@@ -107,11 +116,11 @@ fn tid_stats<'a>(a: &Attr<'a>) -> Option<Vec<(u16, Vec<Attr<'a>>)>> {
 
 /// Whether the classes have the frames that the station sent. The sum can be larger than `tx_packets`: the kernel counts
 /// each segment of a large packet in the class, and `tx_packets` wraps at 32 bits. A part that is missing makes the sum
-/// too low, never too high. Without `tx_packets` nothing speaks against the classes: they stay.
-/// Limit: with offload, `tx_packets` is below the limit for a moment after a new association and after its wrap.
+/// too low, never too high. Without `tx_packets` nothing can show the offload, so the classes are not known: a false 0 is
+/// worse than an absent value. `mac80211` always gives both. A good driver loses the classes for a moment after the wrap.
 fn classes_have_the_frames(tids: &[(u16, Vec<Attr<'_>>)], tx_packets: Option<u32>) -> bool {
     let sum = tids.iter().filter_map(|(_, counts)| find(counts, TID_STATS_TX_MSDU)?.u64()).fold(0, u64::saturating_add);
-    tx_packets.is_none_or(|n| u64::from(n) <= sum.saturating_mul(MAX_FRAMES_PER_CLASS_FRAME))
+    tx_packets.map(u64::from).is_some_and(|n| n >= MIN_FRAMES_TO_JUDGE_CLASSES && n <= sum.saturating_mul(MAX_FRAMES_PER_CLASS_FRAME))
 }
 
 /// The sums of the counter `kind` per class. `None` when no class has it.

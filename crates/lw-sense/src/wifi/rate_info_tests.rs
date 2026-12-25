@@ -378,7 +378,12 @@ fn tid(n: u16, counts: [Option<u64>; 3]) -> Vec<u8> {
 /// V34: 17 entries become four classes and the rest. A class with a missing part is not known.
 #[test]
 fn the_counts_per_class_are_whole_or_absent() {
-    let classes = |tids: Vec<Vec<u8>>| new_keys(&parse(&[nla(0x8000 | TID_STATS, &tids.concat())]));
+    let classes = |tids: Vec<Vec<u8>>| {
+        // A frame count that the sums below agree with.
+        let mut keys = new_keys(&parse(&[nla(0x8000 | TID_STATS, &tids.concat()), nla(TX_PACKETS, &5000u32.to_ne_bytes())]));
+        assert_eq!(keys.as_object_mut().unwrap().remove("tx_packets"), Some(5000.into()));
+        keys
+    };
     let each = |n: u16| [Some(1u64 << n), Some(0), Some(u64::from(n))];
     // Each TID has its own bit, so a TID in a wrong class shows.
     let all = |with: &dyn Fn(u16) -> Vec<u8>| classes((0..17).map(with).collect());
@@ -413,28 +418,33 @@ fn the_counts_per_class_are_whole_or_absent() {
     assert_eq!(classes(vec![]), serde_json::json!({}));
 }
 
-/// Review 0685 r1 f2: the class counts are there only when their sum has the frames of TX_PACKETS.
+/// Review 0685 r1 f2, r2 f1: the class counts are there only when TX_PACKETS is large enough and their sum has its frames.
 #[test]
 fn class_counts_far_below_the_frame_count_are_absent() {
     const WRAP: u64 = 1 << 32;
     // (case, frames of best effort, frames without a class, TX_PACKETS, the counts are there)
-    let rows: [(&str, u64, u64, Option<u64>, bool); 16] = [
-        ("the same count, a true 0 in three classes", 1000, 0, Some(1000), true),
+    let rows: [(&str, u64, u64, Option<u64>, bool); 21] = [
+        ("the same count, a true 0 in three classes", 5000, 0, Some(5000), true),
         ("offload: no frame has a class", 0, 0, Some(1_000_000), false),
         ("offload: the frames before the keys have one", 2, 38, Some(1_000_000), false),
-        ("control and null frames beside the classes", 1000, 5, Some(1100), true),
-        ("at the limit", 200, 50, Some(1000), true),
-        ("one above the limit", 200, 50, Some(1001), false),
-        ("just after the association", 1, 4, Some(6), true),
-        ("just after the association, only a null frame", 0, 0, Some(1), false),
-        ("both 0", 0, 0, Some(0), true),
-        ("large packets: more segments than packets", 45_000, 0, Some(1000), true),
+        ("offload: 5 frames with a class, 15 without", 0, 5, Some(20), false),
+        ("offload: the largest sum at the start, below the minimum", 155, 100, Some(1020), false),
+        ("offload: the largest sum at the start, at the minimum", 155, 100, Some(1024), false),
+        ("just below the minimum", 1023, 0, Some(1023), false),
+        ("at the minimum", 1024, 0, Some(1024), true),
+        ("control and null frames beside the classes", 5000, 5, Some(5500), true),
+        ("at the limit", 200, 100, Some(1200), true),
+        ("one above the limit", 200, 100, Some(1201), false),
+        ("just after the association", 1, 4, Some(6), false),
+        ("both 0", 0, 0, Some(0), false),
+        ("large packets: more segments than packets", 45_000, 0, Some(1024), true),
         ("before the wrap", WRAP - 1, 0, Some(WRAP - 1), true),
-        ("after the wrap", WRAP + 1000, 0, Some(1000), true),
-        ("after the wrap, TX_PACKETS is 0", WRAP, 0, Some(0), true),
+        ("just after the wrap", WRAP, 0, Some(0), false),
+        ("after the wrap", WRAP + 5000, 0, Some(5000), true),
         ("offload, a count near the wrap", 2, 38, Some(WRAP - 1), false),
-        ("the largest sum", u64::MAX, 0, Some(WRAP - 1), true),
-        ("no TX_PACKETS: nothing to compare", 0, 5, None, true),
+        ("a sum whose product does not fit", 1 << 62, 0, Some(WRAP - 1), true),
+        ("no TX_PACKETS: nothing to compare", 5000, 5, None, false),
+        ("no TX_PACKETS and no frames", 0, 0, None, false),
     ];
     for (case, be, other, packets, there) in rows {
         let frames = |n| {
@@ -459,18 +469,19 @@ fn class_counts_far_below_the_frame_count_are_absent() {
         assert_eq!(new_keys(&parse(&info)), want, "{case}");
     }
     // A bad entry: the other classes stay when they have the frames without it, else nothing proves them.
-    for (packets, there) in [(1000u32, true), (1_000_000, false)] {
+    for (packets, there) in [(1600u32, true), (1_000_000, false)] {
         let tids = (0..17).flat_map(|n| if n == 5 { nla(0x8000 | 6, &[9, 0, 2, 0]) } else { tid(n, [Some(100), Some(0), Some(0)]) });
         let st = parse(&[nla(0x8000 | TID_STATS, &tids.collect::<Vec<u8>>()), nla(TX_PACKETS, &packets.to_ne_bytes())]);
         assert_eq!(st.tx_class_frames.map(|c| (c.be, c.vi)), there.then_some((Some(200), None)), "{packets}");
     }
 }
 
-/// A bad length of each attribute of task 0685 costs only its own field.
+/// A bad length of each attribute of task 0685 costs only its own field. TX_PACKETS costs the class counts too: nothing
+/// is left to compare them with.
 #[test]
 fn a_bad_attribute_of_task_0685_loses_only_its_field() {
     let good: Vec<(u16, Vec<u8>, &[&str])> = vec![
-        (TX_PACKETS, 1u32.to_ne_bytes().to_vec(), &["tx_packets"]),
+        (TX_PACKETS, 5000u32.to_ne_bytes().to_vec(), &["tx_packets", "tx_class_frames", "tx_class_retries", "tx_class_failed"]),
         (RX_PACKETS, 1u32.to_ne_bytes().to_vec(), &["rx_packets"]),
         (TX_BYTES64, 1u64.to_ne_bytes().to_vec(), &["tx_bytes"]),
         (RX_BYTES64, 1u64.to_ne_bytes().to_vec(), &["rx_bytes"]),
@@ -482,7 +493,7 @@ fn a_bad_attribute_of_task_0685_loses_only_its_field() {
         (BEACON_SIGNAL_AVG, vec![(-50i8) as u8], &["beacon_signal_avg_dbm"]),
         (STA_FLAGS, [0x18u32.to_ne_bytes(), 0u32.to_ne_bytes()].concat(), &["wmm", "mfp"]),
         (BSS_PARAM, byte(4, 1), &["short_slot", "dtim_period"]),
-        (TID_STATS, (0..17).flat_map(|n| tid(n, [Some(1); 3])).collect(), &["tx_class_frames", "tx_class_retries", "tx_class_failed"]),
+        (TID_STATS, (0..17).flat_map(|n| tid(n, [Some(1000); 3])).collect(), &["tx_class_frames", "tx_class_retries", "tx_class_failed"]),
     ];
     let station = |bad: Option<u16>| {
         let mut info = vec![nla(SIGNAL, &[(-52i8) as u8]), nla(11, &12u32.to_ne_bytes())];
