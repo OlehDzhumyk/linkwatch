@@ -146,30 +146,22 @@ fn radio_notice(o: Obj, n: &RadioNoticeEvent) -> Obj {
     o.put("notice", notice).put("iface", iface).put("packets", packets).put("of", of).put("lost", lost)
 }
 
-/// Task 0687. Codes, flags and counts of the router. The restart number stays out: it is a number of one router, and
-/// some routers use the time of their start. Its cause stays, so "the router has none" is in the bundle.
+/// Task 0687: only the path. A guest reads the same bundle, and an open firewall, a count of open ports or their
+/// causes tell a stranger how to reach this home. The values are in the session.
 fn router_facts(o: Obj, f: &RouterFactsEvent) -> Obj {
     let RouterFactsEvent {
         iface,
-        nat,
-        connection,
-        idle_disconnect_s,
-        port_rules,
-        port_rules_at_least,
-        ipv6_firewall,
-        ipv6_pinholes,
+        nat: _,
+        connection: _,
+        idle_disconnect_s: _,
+        port_rules: _,
+        port_rules_at_least: _,
+        ipv6_firewall: _,
+        ipv6_pinholes: _,
         restart_number: _,
-        no_value,
+        no_value: _,
     } = f;
     o.put("iface", iface)
-        .put("nat", nat)
-        .put("connection", connection)
-        .put("idle_disconnect_s", idle_disconnect_s)
-        .put("port_rules", port_rules)
-        .put_true("port_rules_at_least", *port_rules_at_least)
-        .put("ipv6_firewall", ipv6_firewall)
-        .put("ipv6_pinholes", ipv6_pinholes)
-        .put("no_value", (!no_value.is_empty()).then_some(no_value))
 }
 
 fn pmtu(o: Obj, p: &PmtuEvent) -> Obj {

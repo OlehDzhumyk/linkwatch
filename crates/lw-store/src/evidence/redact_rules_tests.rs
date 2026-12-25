@@ -185,19 +185,11 @@ fn the_sources_that_were_not_seen_are_codes() {
     assert_eq!(counters(json!([])).get("not_seen"), None);
 }
 
-/// Task 0687: the bundle has what the router says, also a 0 and "off", and why a value is absent. The restart number
-/// of the router stays out.
+/// Task 0687: a guest reads the bundle too, so it has only the path of what the router says.
 #[test]
-fn a_bundle_has_the_facts_of_the_router_without_its_restart_number() {
+fn a_bundle_has_only_the_path_of_the_facts_of_the_router() {
     let line = json!({"kind": "router_facts", "iface": "eth0", "nat": false, "connection": "bridged", "idle_disconnect_s": 0,
         "port_rules": 64, "port_rules_at_least": true, "ipv6_firewall": false, "ipv6_pinholes": true,
         "restart_number": 1_772_366_400, "no_value": {"outside_addr": "refused"}});
-    let mut want = line.clone();
-    (want["type"], want["ts"]) = (want["kind"].take(), TS.into());
-    for key in ["kind", "restart_number"] {
-        want.as_object_mut().unwrap().remove(key);
-    }
-    assert_eq!(bundled(line), want);
-    let empty = json!({"kind": "router_facts", "port_rules": 0});
-    assert_eq!(bundled(empty), json!({"ts": TS, "type": "router_facts", "port_rules": 0}));
+    assert_eq!(bundled(line), json!({"ts": TS, "type": "router_facts", "iface": "eth0"}));
 }
