@@ -4,7 +4,7 @@
 use super::{DENIED_STEP, Given, Need, Service, Source, find, open};
 use crate::{Cli, configure, dispatch};
 use clap::builder::Resettable;
-use clap::{CommandFactory, FromArgMatches};
+use clap::{ArgMatches, Command, CommandFactory, FromArgMatches};
 use lw_config::Config;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
@@ -17,10 +17,13 @@ fn denied(_: &Path) -> io::Result<()> {
 }
 
 /// The arguments as the program reads them, without the variable of the host.
-fn cli(args: &[&str]) -> Cli {
+fn matches(args: &[&str]) -> ArgMatches {
     let cmd = Cli::command().mut_arg("config", |a| a.env(Resettable::Reset));
-    let matches = cmd.try_get_matches_from(std::iter::once(&"linkwatch").chain(args)).unwrap();
-    Cli::from_arg_matches(&matches).unwrap()
+    cmd.try_get_matches_from(std::iter::once(&"linkwatch").chain(args)).unwrap()
+}
+
+fn cli(args: &[&str]) -> Cli {
+    Cli::from_arg_matches(&matches(args)).unwrap()
 }
 
 /// What a command got, and all text that it printed before it started.
@@ -279,5 +282,75 @@ fn the_service_file_is_the_one_of_the_unit_and_the_packages() {
     ];
     for (file, before, after) in rows {
         assert_eq!(Path::new(&text_in(file, before, after)), service.path, "{file}");
+    }
+}
+
+/// The names of all commands that a person can type below `cmd`, for example `web home on`.
+fn all_commands(cmd: &Command, name: &str, out: &mut Vec<String>) {
+    for sub in cmd.get_subcommands() {
+        let name = format!("{name} {}", sub.get_name()).trim_start().to_owned();
+        all_commands(sub, &name, out);
+        if !sub.is_subcommand_required_set() {
+            out.push(name);
+        }
+    }
+}
+
+/// The name of the command in `args`, as in [`all_commands`].
+fn command_name(args: &[&str]) -> String {
+    let (mut m, mut names) = (&matches(args), Vec::new());
+    while let Some((name, sub)) = m.subcommand() {
+        names.push(name);
+        m = sub;
+    }
+    names.join(" ")
+}
+
+/// Review 0758 f2: each command that needs the settings stops at a closed service file, also with
+/// `--data-dir`. The others stop only without it. A command without a row makes the test red.
+#[test]
+fn each_command_has_its_need_of_the_service_file() {
+    let (settings, sessions) = (true, false);
+    let rows: [(&[&str], bool); 23] = [
+        (&["run"], settings),
+        (&["check"], settings),
+        (&["config"], settings),
+        (&["calibrate"], settings),
+        (&["level"], settings),
+        (&["mark"], settings),
+        (&["web", "open"], settings),
+        (&["web", "token"], settings),
+        (&["web", "approve"], settings),
+        (&["web", "revoke", "--all"], settings),
+        (&["web", "devices"], settings),
+        (&["web", "guests"], settings),
+        (&["web", "home"], settings),
+        (&["web", "home", "on"], settings),
+        (&["web", "home", "off"], settings),
+        (&["web", "home", "everyone", "on"], settings),
+        (&["web", "home", "everyone", "off"], settings),
+        (&["sessions"], sessions),
+        (&["analyze"], sessions),
+        (&["compare", "id-1", "id-2"], sessions),
+        (&["support-report"], sessions),
+        (&["evidence"], sessions),
+        (&["evidence", "id-1", "outage-20260301T120000Z"], sessions),
+    ];
+    let mut all = Vec::new();
+    all_commands(&Cli::command(), "", &mut all);
+    all.sort();
+    let mut named: Vec<_> = rows.iter().map(|(args, _)| command_name(args)).collect();
+    named.sort();
+    named.dedup();
+    assert_eq!(named, all, "each command has a row");
+    let service = Service { path: Path::new("/service-fixture/linkwatch.toml"), open: denied };
+    for (args, needs_settings) in rows {
+        let e = run(args, &service).cfg.unwrap_err();
+        assert!(e.contains("/service-fixture/linkwatch.toml") && e.contains(DENIED_STEP), "{args:?}: {e}");
+        let with_dir = run(&[args, &["--data-dir", "/flag"]].concat(), &service).cfg;
+        assert_eq!(with_dir.is_err(), needs_settings, "{args:?} --data-dir /flag");
+        if let Err(e) = with_dir {
+            assert!(e.contains("/service-fixture/linkwatch.toml") && e.contains(DENIED_STEP), "{args:?}: {e}");
+        }
     }
 }
