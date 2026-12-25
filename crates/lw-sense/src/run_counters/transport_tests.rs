@@ -305,3 +305,64 @@ fn settings_that_are_not_read_get_three_tries_and_one_value_ends_them() {
     assert_eq!((line.tcp_settings.as_deref(), &line.not_seen[..]), (Some(&want), &names[2..]));
     assert_eq!(sources.last(), Some(&(ReaderName::TcpSettings, Ok(()))));
 }
+
+/// Task 0848: a system without these files names none of the 55 sources of this module, and no group of a line looks
+/// like "unchanged". The same tree on Linux names each of them.
+#[test]
+fn a_system_without_the_files_has_no_group_and_no_name() {
+    let t = Tree::new();
+    let root = t.0.join("none");
+    for (built, names) in [(false, [21, 21, 21]), (true, [21 + 38 + 17, 21 + 38, 21 + 38 + 17])] {
+        let mut c = Collector { built, ..Collector::new(&root, vec!["eth0".into()]) };
+        let mut levels = HostLevels { built, ..HostLevels::new(&root) };
+        for (secs, names) in [1, 11, 61].into_iter().zip(names) {
+            let mut line = c.read(secs * S);
+            levels.add(secs * S, &mut line);
+            assert_eq!(line.not_seen.len(), names, "{built} {secs}: {:?}", line.not_seen);
+            assert_eq!((line.packets.is_some(), line.sockets.is_some()), (built, built && secs != 11), "{secs}");
+            assert_eq!((line.tcp_settings, &line.links[0].igmp), (None, &None), "{built} {secs}");
+        }
+    }
+}
+
+/// Task 0848, I3: a file that is there and cannot be read keeps its own cause; "no such source" would be false. A
+/// directory in place of the file fails for root too.
+#[test]
+fn the_cause_of_a_failed_read_is_kept() {
+    let t = levels_tree();
+    let files = ["net/snmp", "net/netstat", "net/sockstat", "sys/net/netfilter/nf_conntrack_count", "net/igmp"];
+    t.remove("proc/sys/net/ipv4");
+    for file in files.into_iter().chain(["sys/net/ipv4/tcp_congestion_control"]) {
+        let path = t.0.join("proc").join(file);
+        let _ = std::fs::remove_file(&path);
+        std::fs::create_dir_all(path).unwrap();
+    }
+    t.remove("proc/net/sockstat6");
+    let mut c = t.collector();
+    let mut line = c.read(S);
+    let sources = [c.sources().to_vec(), HostLevels::new(&t.0).add(S, &mut line)].concat();
+    use ReaderName::*;
+    let readers = [ProcSnmp, ProcNetstat, Sockets, Conntrack, IgmpGroups, TcpSettings];
+    assert_eq!(sources, readers.map(|r| (r, Err(ErrorKind::IsADirectory))));
+    let refused = Err::<String, _>(ErrorKind::PermissionDenied.into());
+    assert_eq!(outcome(&refused, false), Err(ErrorKind::PermissionDenied));
+}
+
+/// Task 0848: each word of the kernel has its own class.
+#[test]
+fn each_querier_and_each_congestion_control_has_its_own_class() {
+    use CongestionControl::*;
+    let t = levels_tree();
+    let read = || round(&mut HostLevels::new(&t.0), 1, &["eth0"]).0;
+    let queriers = [("V1", IgmpQuerier::V1), ("V2", IgmpQuerier::V2), ("V3", IgmpQuerier::V3), ("V4", IgmpQuerier::Other)];
+    for (word, want) in queriers {
+        t.put("proc/net/igmp", &IGMP.replace("V2", word));
+        assert_eq!(read().links[0].igmp.as_ref().map(|i| i.querier), Some(want), "{word}");
+    }
+    let controls =
+        [("cubic", Cubic), ("bbr", Bbr), ("reno", Reno), ("dctcp", Dctcp), ("westwood", Westwood), ("htcp", Htcp), ("vegas", Vegas)];
+    for (word, want) in controls {
+        t.put("proc/sys/net/ipv4/tcp_congestion_control", &format!("{word}\n"));
+        assert_eq!(read().tcp_settings.and_then(|s| s.tcp_congestion), Some(want), "{word}");
+    }
+}

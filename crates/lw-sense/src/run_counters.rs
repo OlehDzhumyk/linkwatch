@@ -40,6 +40,8 @@ pub struct Collector {
     ifaces: Vec<String>,
     before: Option<Reading>,
     sources: Vec<SourceRead>,
+    /// `sys::BUILT`; a test can say no.
+    built: bool,
 }
 
 /// The raw values of one read.
@@ -53,7 +55,7 @@ struct Reading {
 
 impl Collector {
     pub fn new(root: impl Into<PathBuf>, ifaces: Vec<String>) -> Self {
-        Self { root: root.into(), ifaces, before: None, sources: Vec::new() }
+        Self { root: root.into(), ifaces, before: None, sources: Vec::new(), built: sys::BUILT }
     }
 
     /// The counters at the monotonic time `mono_ns`, with the changes since the call before.
@@ -75,10 +77,12 @@ impl Collector {
             })
             .collect();
         let host = host_counters(&now.host, before.map(|b| &b.host), &mut not_seen);
-        let packets = now.packets.since(before.map(|b| &b.packets), &mut not_seen);
+        // On a system without these files the group is absent and no line repeats the names: `reader_state` says
+        // `not_built` one time for the run.
+        let packets = self.built.then(|| Box::new(now.packets.since(before.map(|b| &b.packets), &mut not_seen)));
         let secs = before.map(|b| mono_ns.saturating_sub(b.mono_ns) as f64 / 1e9);
         self.before = Some(now);
-        RunCounters { secs, links, host, packets: Some(Box::new(packets)), not_seen, ..Default::default() }
+        RunCounters { secs, links, host, packets, not_seen, ..Default::default() }
     }
 
     /// What the last read of each source of the packet counters gave, for `reader_state`.

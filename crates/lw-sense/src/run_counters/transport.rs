@@ -8,6 +8,7 @@
 //! | Lower than before | no field | its name: the change is not known |
 //! | A value now, none at the read before | no field | its name: the change is not known |
 //! | No file, no right, or no such name in this kernel | no field | its name |
+//! | A system without these files (`sys::BUILT`) | no `packets` at all | - |
 
 use crate::model::{PacketCounters, ReaderName};
 use std::collections::HashMap;

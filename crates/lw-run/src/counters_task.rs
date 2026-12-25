@@ -4,7 +4,7 @@
 use super::*;
 use crate::hot_add::IfaceList;
 use crate::model::{ReaderName, ReaderWhy};
-use crate::reader_state::{COUNTER_READERS, Read, io_why};
+use crate::reader_state::{COUNTER_READERS, Read, source_read};
 use lw_sense::run_counters::{Collector, HostLevels, SourceRead};
 use lw_sense::sentinels::Sentinels;
 use lw_sense::tx_watchdog::{PathRead, TxWatchdogs};
@@ -68,13 +68,17 @@ fn with_watchdogs(
 fn note_results(ctx: &Ctx, linux: bool, results: Option<Results>) {
     let (watchdogs, sources) = results.map(|r| (r.watchdogs, r.sources)).unzip();
     note_watchdogs(ctx, linux, watchdogs);
+    if !linux {
+        // The lines of this system leave the names out, so each round says it: the tracker writes it one time.
+        return COUNTER_READERS.into_iter().for_each(|r| ctx.note_read(r, None, Read::NotHere(ReaderWhy::NotBuilt)));
+    }
     let Some(sources) = sources else {
         // The settings are read one time: a later read that hangs says nothing about them.
         let periodic = COUNTER_READERS.into_iter().filter(|r| *r != ReaderName::TcpSettings);
         return periodic.for_each(|r| ctx.note_read(r, None, Read::Bad(ReaderWhy::NoAnswer)));
     };
     for (reader, result) in sources {
-        ctx.note_read(reader, None, source_read(linux, result.map_err(Into::into)));
+        ctx.note_read(reader, None, source_read(true, result.map_err(Into::into)));
     }
 }
 
@@ -84,16 +88,6 @@ fn note_watchdogs(ctx: &Ctx, linux: bool, results: Option<Vec<PathRead>>) {
     match results {
         Some(results) => results.into_iter().for_each(|(iface, r)| note(&iface, source_read(linux, r))),
         None => ctx.ifaces.get().iter().for_each(|(iface, _)| note(iface, Read::Bad(ReaderWhy::NoAnswer))),
-    }
-}
-
-/// `linux`: this system has the counter. An interface that is not there now can come back, so a missing source
-/// is `not_here` only after the usual count of reads.
-fn source_read(linux: bool, result: std::io::Result<()>) -> Read {
-    match result {
-        Ok(()) => Read::Good,
-        Err(_) if !linux => Read::NotHere(ReaderWhy::NotBuilt),
-        Err(e) => Read::Bad(io_why(&e.into()).unwrap_or(ReaderWhy::Other)),
     }
 }
 
@@ -296,23 +290,6 @@ mod tests {
         assert_eq!(line(), (watchdogs, false, false));
     }
 
-    /// Task 0650, I3: the cause of a watchdog read that gave no value.
-    #[test]
-    fn a_missing_watchdog_and_one_that_is_not_read_have_two_causes() {
-        use std::io::{Error, ErrorKind};
-        let rows = [
-            (true, Ok(()), Read::Good),
-            (true, Err(ErrorKind::NotFound), Read::Bad(ReaderWhy::NoSource)),
-            (true, Err(ErrorKind::PermissionDenied), Read::Bad(ReaderWhy::Permission)),
-            (true, Err(ErrorKind::InvalidData), Read::Bad(ReaderWhy::Unreadable)),
-            (true, Err(ErrorKind::OutOfMemory), Read::Bad(ReaderWhy::Other)),
-            (false, Err(ErrorKind::Unsupported), Read::NotHere(ReaderWhy::NotBuilt)),
-        ];
-        for (linux, result, want) in rows {
-            assert_eq!(source_read(linux, result.map_err(Error::from)), want, "{linux} {result:?}");
-        }
-    }
-
     /// Task 0650: the results of the thread reach the session as `reader_state`, one state for each path; a read
     /// that does not come is a failed read of each path.
     #[tokio::test]
@@ -356,6 +333,7 @@ mod tests {
     }
 
     /// Task 0683, I1: a source that is missing is `not_here`; after reads that hang, each periodic source is `failed`.
+    /// Task 0848: each session on a system without the files says `not_built` one time, also when no read came.
     #[tokio::test]
     async fn the_session_says_for_each_source_of_the_packet_counters_if_it_was_read() {
         use crate::fs_network_facts::{ctx_on, events_so_far};
@@ -363,26 +341,38 @@ mod tests {
         let sources = || vec![(ReaderName::ProcSnmp, Ok(())), (ReaderName::Conntrack, Err(std::io::ErrorKind::NotFound))];
         let good = [(ReaderName::ProcSnmp, On, None), (ReaderName::Conntrack, NotHere, Some(ReaderWhy::NoSource))];
         let hang = COUNTER_READERS[..5].iter().map(|r| (*r, Failed, Some(ReaderWhy::NoAnswer)));
-        for (reads, want) in [(true, good.to_vec()), (false, hang.collect())] {
+        let not_built = || COUNTER_READERS.map(|r| (r, NotHere, Some(ReaderWhy::NotBuilt))).to_vec();
+        let rows = [(true, true, good.to_vec()), (true, false, hang.collect()), (false, true, not_built()), (false, false, not_built())];
+        for (linux, reads, want) in rows {
             let dir = tempfile::tempdir().unwrap();
             let (ctx, _stop) = ctx_on(dir.path(), &[], Config::default()).await;
             let mut feed = ctx.live.feed.subscribe();
-            (0..3).for_each(|_| note_results(&ctx, true, reads.then(|| Results { sources: sources(), ..Default::default() })));
+            (0..3).for_each(|_| note_results(&ctx, linux, reads.then(|| Results { sources: sources(), ..Default::default() })));
             let state = |e| if let EventKind::ReaderState(e) = e { Some((e.reader, e.state, e.why)) } else { None };
             assert_eq!(events_so_far(&ctx, &mut feed).await.into_iter().filter_map(state).collect::<Vec<_>>(), want);
         }
     }
 
     /// Task 0650: the loop of the session joins the parts: its first line has the watchdog, and the state comes with it.
+    /// Task 0848: so does the state of each reader of the packet counters.
     #[cfg(target_os = "linux")]
     #[tokio::test]
-    async fn the_loop_stores_the_watchdog_and_says_that_it_was_read() {
+    async fn the_loop_stores_the_watchdog_and_says_that_each_source_was_read() {
         use crate::fs_network_facts::{ctx_on, next};
         use crate::model::{ReaderState, WatchdogWhy};
         let (data, root) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
         // Names that no real host has. `fake1` has no files: one read like this is no state yet.
-        put(root.path(), "sys/class/net/fake0/ifindex", "2\n");
-        put(root.path(), "sys/class/net/fake0/queues/tx-0/tx_timeout", "5\n");
+        let files = [
+            ("sys/class/net/fake0/ifindex", "2\n"),
+            ("sys/class/net/fake0/queues/tx-0/tx_timeout", "5\n"),
+            ("proc/net/snmp", "Tcp: OutSegs\nTcp: 5\n"),
+            ("proc/net/netstat", "TcpExt: TCPTimeouts\nTcpExt: 5\n"),
+            ("proc/net/sockstat", "sockets: used 5\n"),
+            ("proc/sys/net/netfilter/nf_conntrack_count", "5\n"),
+            ("proc/net/igmp", "Idx\n"),
+            ("proc/sys/net/ipv4/tcp_ecn", "2\n"),
+        ];
+        files.iter().for_each(|(file, text)| put(root.path(), file, text));
         let (ctx, stop) = ctx_on(data.path(), &["fake0", "fake1"], Config::default()).await;
         let mut feed = ctx.live.feed.subscribe();
         let mut states = Vec::new();
@@ -403,7 +393,8 @@ mod tests {
         done.unwrap();
         let watchdog = line.links[0].tx_watchdog.as_ref().map(|w| (w.total, w.why));
         assert_eq!(watchdog, Some((Some(5), Some(WatchdogWhy::FirstRead))));
-        assert_eq!(states, [(ReaderName::TxWatchdog, Some("fake0".to_string()), ReaderState::On)]);
+        let host = COUNTER_READERS.map(|r| (r, None, ReaderState::On));
+        assert_eq!(states, [&[(ReaderName::TxWatchdog, Some("fake0".to_string()), ReaderState::On)][..], &host].concat());
     }
 
     #[tokio::test]

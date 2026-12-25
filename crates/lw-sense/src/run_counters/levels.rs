@@ -8,6 +8,7 @@
 //! | Due, no file, no right, or no such value | the group without the field; for `igmp` no group | the name |
 //! | Settings: a value was read | the group, in this one line of the run | the names of the others |
 //! | Settings: nothing was read | no group; a new try in the next round, at most `SETTINGS_TRIES` | each name |
+//! | A system without these files (`sys::BUILT`) | no group | - |
 
 use super::sys;
 use super::transport::{SourceRead, outcome};
@@ -27,18 +28,20 @@ pub struct HostLevels {
     /// The monotonic time of the last round that was due.
     read_at: Option<u64>,
     settings_tries: u8,
+    /// `sys::BUILT`; a test can say no.
+    built: bool,
 }
 
 impl HostLevels {
     /// `root` is `/` in use, a fake tree in tests.
     pub fn new(root: impl Into<PathBuf>) -> Self {
-        Self { root: root.into(), read_at: None, settings_tries: SETTINGS_TRIES }
+        Self { root: root.into(), read_at: None, settings_tries: SETTINGS_TRIES, built: sys::BUILT }
     }
 
     /// Adds the levels at the monotonic time `mono_ns` to `out` when they are due, and gives the result of each source
-    /// that it read.
+    /// that it read. On a system without these files it reads nothing.
     pub fn add(&mut self, mono_ns: u64, out: &mut RunCounters) -> Vec<SourceRead> {
-        if self.read_at.is_some_and(|at| mono_ns.saturating_sub(at) < EVERY_NS) {
+        if !self.built || self.read_at.is_some_and(|at| mono_ns.saturating_sub(at) < EVERY_NS) {
             return Vec::new();
         }
         self.read_at = Some(mono_ns);
@@ -141,7 +144,7 @@ fn querier(word: Option<&str>) -> IgmpQuerier {
     }
 }
 
-/// `Ok`: at least one setting was read. An error is that of the first file.
+/// `Ok`: at least one setting was read, and the absent ones have no cause. An error is that of the first file.
 fn add_settings(root: &Path, out: &mut RunCounters) -> Result<(), io::ErrorKind> {
     let file = |name: &str| root.join("proc/sys/net/ipv4").join(name);
     let congestion = value::<String>(&file("tcp_congestion_control"));

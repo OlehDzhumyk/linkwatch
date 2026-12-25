@@ -219,6 +219,16 @@ pub(crate) fn io_why(e: &anyhow::Error) -> Option<ReaderWhy> {
     })
 }
 
+/// `linux`: this system has the counter. An interface that is not there now can come back, so a missing source
+/// is `not_here` only after the usual count of reads.
+pub(crate) fn source_read(linux: bool, result: std::io::Result<()>) -> Read {
+    match result {
+        Ok(()) => Read::Good,
+        Err(_) if !linux => Read::NotHere(ReaderWhy::NotBuilt),
+        Err(e) => Read::Bad(io_why(&e.into()).unwrap_or(ReaderWhy::Other)),
+    }
+}
+
 fn wifi_why(wifi_built: bool, iface: &str, e: &anyhow::Error) -> ReaderWhy {
     /// `ENODEV` of Linux, for which `ErrorKind` has no stable name.
     const NO_DEVICE: i32 = 19;
@@ -328,3 +338,43 @@ pub(crate) async fn readers_loop(ctx: Ctx) -> anyhow::Result<()> {
 #[cfg(test)]
 #[path = "reader_state_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+mod counter_tests {
+    use super::*;
+    use crate::fs_network_facts::{ctx_on, events_so_far};
+
+    /// Task 0650, I3: the cause of a watchdog read that gave no value.
+    #[test]
+    fn a_missing_watchdog_and_one_that_is_not_read_have_two_causes() {
+        use std::io::{Error, ErrorKind};
+        let rows = [
+            (true, Ok(()), Read::Good),
+            (true, Err(ErrorKind::NotFound), Read::Bad(ReaderWhy::NoSource)),
+            (true, Err(ErrorKind::PermissionDenied), Read::Bad(ReaderWhy::Permission)),
+            (true, Err(ErrorKind::InvalidData), Read::Bad(ReaderWhy::Unreadable)),
+            (true, Err(ErrorKind::OutOfMemory), Read::Bad(ReaderWhy::Other)),
+            (false, Err(ErrorKind::Unsupported), Read::NotHere(ReaderWhy::NotBuilt)),
+        ];
+        for (linux, result, want) in rows {
+            assert_eq!(source_read(linux, result.map_err(Error::from)), want, "{linux} {result:?}");
+        }
+    }
+
+    /// Task 0848: with `host_s = 0` no counters task runs, on any system. The config is the cause: `off`, not `not_built`.
+    #[tokio::test]
+    async fn each_reader_of_the_packet_counters_is_off_without_the_host_period() {
+        for wifi_built in [true, false] {
+            let dir = tempfile::tempdir().unwrap();
+            let mut cfg = Config::default();
+            cfg.intervals.host_s = 0;
+            let (ctx, _stop) = ctx_on(dir.path(), &["eth0"], cfg).await;
+            let mut feed = ctx.live.feed.subscribe();
+            note_fixed_states(&ctx, wifi_built);
+            let state = |e| if let EventKind::ReaderState(e) = e { Some((e.reader, e.state, e.why)) } else { None };
+            let mut said: Vec<_> = events_so_far(&ctx, &mut feed).await.into_iter().filter_map(state).collect();
+            said.retain(|(reader, ..)| COUNTER_READERS.contains(reader));
+            assert_eq!(said, COUNTER_READERS.map(|r| (r, ReaderState::Off, None)));
+        }
+    }
+}

@@ -3,6 +3,9 @@
 
 use std::path::Path;
 
+/// This system has the files of the packet counters, the levels and the settings. One of them can still be absent.
+pub(super) const BUILT: bool = true;
+
 pub(super) fn text(file: &Path) -> Option<String> {
     read(file).ok()
 }
