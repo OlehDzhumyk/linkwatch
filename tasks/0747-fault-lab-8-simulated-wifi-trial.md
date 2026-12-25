@@ -21,6 +21,7 @@ Specification: [docs/design/fault-lab.md](../docs/design/fault-lab.md), section 
 - [ ] The text says what it does not prove: no busy channel (the simulation always gives 12.5 %), no loss, no real driver.
 - [ ] No module is loaded on a computer of the owner. The script refuses to run without the variable of the disposable job.
 - [ ] A recommendation: more rows, or stop.
+- [ ] The access point has another MAC than `02:00:00:00:00:00`: linkwatch reads that one as hidden (review 0700 r1, f4).
 
 ## How to check
 
