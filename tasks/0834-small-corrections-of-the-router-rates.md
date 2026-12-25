@@ -1,11 +1,11 @@
 ---
 id: 0834
 title: "Small corrections of the texts and tests of the router rates"
-status: todo
+status: doing
 priority: p3
 size: s
 depends: 0829
-branch:
+branch: t3/task-0833
 ---
 
 ## Why
