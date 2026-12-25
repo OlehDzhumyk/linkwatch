@@ -1,7 +1,7 @@
 ---
 id: 0846
 title: "The service tries a busy web port again"
-status: doing
+status: done
 priority: p2
 size: s
 depends: 0830

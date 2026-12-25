@@ -1,7 +1,7 @@
 ---
 id: 0849
 title: "Rests of the web port texts: a closed connection, the true cause, tests"
-status: doing
+status: done
 priority: p2
 size: s
 depends: 0830
