@@ -109,7 +109,7 @@ Make and install the package from your build:
 ```sh
 packaging/build-deb.sh target/release/linkwatch     # -> target/deb/linkwatch_<version>_<arch>.deb
 sudo dpkg -i target/deb/linkwatch_<version>_amd64.deb   # or _arm64.deb
-sudo -u linkwatch linkwatch --config /etc/linkwatch/linkwatch.toml check
+sudo -u linkwatch linkwatch check
 sudo systemctl start linkwatch
 ```
 
@@ -158,10 +158,10 @@ The script installs the configuration `packaging/linkwatch.toml`, if there is no
 
 ## CLI Usage
 
-The service reads `/etc/linkwatch/linkwatch.toml`. A command reads it only with `--config <file>` (or the variable `LINKWATCH_CONFIG`); without it, only `level` and `mark` read this file, and the others use the built-in defaults. `--data-dir <dir>` replaces `data_dir`. Only root and the user `linkwatch` can read the configuration and the data, so use `sudo`:
+The service reads `/etc/linkwatch/linkwatch.toml`. Each command reads it too (1.1.1: only with `--config`). `--config <file>` (or the variable `LINKWATCH_CONFIG`) names another file. `--data-dir <dir>` replaces `data_dir`. Only root and the user `linkwatch` can read the configuration and the data, so use `sudo`:
 
 ```sh
-sudo linkwatch --config /etc/linkwatch/linkwatch.toml sessions
+sudo linkwatch sessions
 ```
 
 | Command | What it does |
