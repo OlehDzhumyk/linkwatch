@@ -76,6 +76,7 @@ pub fn base_router_sample() -> RouterSample {
         wan_tx_mbps: None,
         wan_rx_pps: None,
         wan_tx_pps: None,
+        no_rate: crate::NoRates::default(),
         bytes_saturated: false,
         wan_rx_bytes: None,
         wan_tx_bytes: None,

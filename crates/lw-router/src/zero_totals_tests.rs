@@ -88,6 +88,41 @@ fn a_0_without_a_proof_takes_all_rates_one_time() {
     }
 }
 
+/// Task 0834: a small total after a 0 is a real start at the 0, or a failed read and then a reset. Nobody can
+/// tell them apart, so it takes the rates of all four a second time.
+#[test]
+fn a_counter_that_comes_back_from_0_with_a_small_total_takes_all_rates_again() {
+    // The bytes received can have had an overflow, so they give no mark. The others can not.
+    let marks = [None, Some(true), Some(true), Some(true)];
+    for (i, mark) in marks.into_iter().enumerate() {
+        let small = |n, total| with(later([GB, 7 * GB, 1000, 2000], n), i, Some(total));
+        let polls = [small(0, [GB, 7 * GB, 1000, 2000][i]), small(1, 0), small(2, 0), small(3, 5), small(4, 5 + GROWTH[i])];
+        let want = [(NONE, None), (NONE, None), (without(i), None), (NONE, mark), (FULL, None)];
+        assert_eq!(each_15_s(&polls), want, "counter {i}");
+    }
+}
+
+/// Review 0833, f1, f2: the 0 is a failed read, and the router really cleared its counters before the next poll.
+/// All other totals are above their old values, so only the counter that was 0 shows the reset.
+#[test]
+fn a_reset_after_a_failed_read_gives_no_rate_over_it() {
+    let hidden = [
+        [Some(900_000), Some(4000), Some(40), Some(30)],
+        [Some(0), Some(4100), Some(41), Some(31)],
+        [Some(9000), Some(8000), Some(90), Some(80)],
+    ];
+    assert_eq!(each_15_s(&hidden)[2], (NONE, None));
+    // The sent bytes proved at the 0 that no reset came before it.
+    let proved = [
+        [Some(90 * GB), Some(90 * GB), Some(1000), Some(2000)],
+        [Some(0), Some(120 * GB), Some(1010), Some(2010)],
+        [Some(5000), None, Some(5000), Some(6000)],
+    ];
+    let got = each_15_s(&proved);
+    assert_eq!([got[1].1, got[2].1], [Some(false), Some(true)]);
+    assert_eq!(got[2].0, NONE);
+}
+
 /// H3: a router that really starts at 0 has rates again from its second total above 0.
 #[test]
 fn a_real_start_at_0_has_a_rate_again_and_one_reset_mark() {

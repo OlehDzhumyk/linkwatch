@@ -206,6 +206,7 @@ fn router(ts: DateTime<Utc>, r: &RouterSample) -> Value {
         wan_tx_mbps,
         wan_rx_pps,
         wan_tx_pps,
+        no_rate,
         bytes_saturated,
         // The volume of the home, which no reader of a bundle needs (tasks 0667, 0824).
         wan_rx_bytes: _,
@@ -222,6 +223,8 @@ fn router(ts: DateTime<Utc>, r: &RouterSample) -> Value {
         .put("wan_tx_mbps", wan_tx_mbps)
         .put("wan_rx_pps", wan_rx_pps)
         .put("wan_tx_pps", wan_tx_pps)
+        // Codes of ours. Absent: all four rates are here. In a bundle from an older version: not known.
+        .put("no_rate", (!no_rate.is_empty()).then_some(no_rate))
         .put_true("bytes_saturated", *bytes_saturated)
         .put("counter_reset", counter_reset)
         .done()

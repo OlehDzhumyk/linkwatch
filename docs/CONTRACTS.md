@@ -154,6 +154,12 @@ is never counted as a kept line.
   "not compared, or not certain", never "no reset". It is usual for small totals: `false` needs a total that
   no line reaches from 0 since the poll before. A router with only 32-bit byte totals gets no mark, except
   when a total leaves the 32-bit limit where it stood; the raw totals are stored.
+- `router.no_rate` (`NoRates`, `crates/lw-model/src/model/no_rate.rs`, task 0833): the cause of each WAN rate that is absent in the
+  poll, for each rate alone. A rate has a value or a cause, never both. No rate and no cause is "not known" (a line before
+  task 0833). Two causes at the same time: the first one in the order of the enum is stored, and a sleep of this host goes
+  first after `first_poll`. No cause blames the router or the network: `failed_polls`, `no_answer` and `slow_answer` can come
+  from this host too. An unknown cause reads as `other`. Size for one week at a poll each 15 s: 0 bytes for a poll with four
+  rates, 3.8 MB for a router without counters (with the shortest pause, 5 s: 11.4 MB). Guests and evidence bundles get the codes as they are.
 - A rate over the counters of another device needs the real time with the sleep of the host
   (`lw_clock::boot_ns`), never `Instant` and never the wall clock (`crates/lw-router/src/poll_time.rs`, task 0824). A
   counter of this host stands still in a sleep: its time is `mono_ns`.

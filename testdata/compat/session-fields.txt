@@ -287,6 +287,11 @@ router.last_error
 router.link_down_mbps
 router.link_up_mbps
 router.model
+router.no_rate
+router.no_rate.rx_mbps
+router.no_rate.rx_pps
+router.no_rate.tx_mbps
+router.no_rate.tx_pps
 router.phy_status
 router.source
 router.uptime_s

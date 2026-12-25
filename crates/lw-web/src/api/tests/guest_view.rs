@@ -399,6 +399,11 @@ fn a_guest_keeps_the_interface_names_the_source_codes_and_the_router_states() {
             of: Some(crate::model::RadioNotice::PacketLoss),
             lost: Some(3),
         })),
+        Record::Router(RouterSample {
+            counter_reset: Some(true),
+            no_rate: crate::model::NoRates { rx_mbps: Some(crate::model::NoRateCause::HostSlept), ..Default::default() },
+            ..Default::default()
+        }),
         // Task 0677: codes and a time of a connection, without the name or the address of the access point.
         Record::Event(EventKind::Manager(crate::model::ManagerEvent {
             iface: Some("wlo1".into()),
@@ -407,7 +412,6 @@ fn a_guest_keeps_the_interface_names_the_source_codes_and_the_router_states() {
             roam_ms: Some(84),
             ..crate::model::ManagerEvent::new(crate::model::ManagerSource::WpaSupplicant, crate::model::ManagerChange::ConnectStatus)
         })),
-        Record::Router(RouterSample { counter_reset: Some(true), ..Default::default() }),
     ];
     for rec in usual.into_iter().chain(states.map(|s| Record::Router(router_texts(s)))) {
         let e = Envelope { rec, ..env(EventKind::Unknown) };

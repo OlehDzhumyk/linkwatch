@@ -86,7 +86,7 @@ impl World {
     }
 
     /// The router reads the counter at any moment between the request and the answer.
-    fn reading(&mut self, i: usize) -> Option<Reading> {
+    fn reading(&mut self, i: usize) -> Reading {
         let longest = if self.random.one_in(5) { 1500 } else { 20 };
         let (before, after) = (self.random.below(longest), self.random.below(longest));
         let start = self.now;
@@ -94,7 +94,8 @@ impl World {
         let failed = self.zeros && self.random.one_in(8);
         let total = if failed { 0 } else { self.counters[i] as u64 };
         self.pass(after);
-        (!self.random.one_in(25)).then_some(Reading { total, time: PollTime { start, end: self.now } })
+        let total = if self.random.one_in(25) { Err(NoRateCause::NoTotal) } else { Ok(total) };
+        Reading { total, time: PollTime { start, end: self.now } }
     }
 
     /// The highest true rate of counter `i` since `from`.
@@ -121,7 +122,7 @@ fn run(sequences: u64, zeros: bool) -> u64 {
     for seed in 0..sequences {
         let mut world = World::new(seed, zeros);
         let (mut before, mut resets) = (None, ResetWatch::default());
-        let mut last: Readings = [None; 4];
+        let mut last: Option<Readings> = None;
         for _ in 0..POLLS {
             let pause = 5000 + world.random.below(40_000);
             world.pass(pause);
@@ -132,22 +133,25 @@ fn run(sequences: u64, zeros: bool) -> u64 {
             let readings: Readings = std::array::from_fn(|i| world.reading(i));
             let time = PollTime { start, end: world.now };
             let mut sample = RouterSample::default();
-            let mark = resets.note("r", readings.map(|r| r.map(|r| r.total)), time);
+            let mark = resets.note("r", readings.map(|r| r.total.ok()), time);
             assert!(mark != Some(true) || world.resets, "seed {seed}: a reset mark without a reset");
-            note(&mut before, "r".into(), readings, resets.certain(), &mut sample);
+            note(&mut before, "r".into(), readings, resets.doubts(), &mut sample);
             let bytes = |mbps: Option<f64>| mbps.map(|r| r * 1e6 / 8.0);
             let got = [bytes(sample.wan_rx_mbps), bytes(sample.wan_tx_mbps), sample.wan_rx_pps, sample.wan_tx_pps];
-            for (i, rate) in got.into_iter().enumerate() {
+            let NoRates { rx_mbps, tx_mbps, rx_pps, tx_pps } = sample.no_rate;
+            for (i, (rate, cause)) in got.into_iter().zip([rx_mbps, tx_mbps, rx_pps, tx_pps]).enumerate() {
+                assert_eq!(rate.is_some(), cause.is_none(), "seed {seed}, counter {i}: a rate or a cause: {rate:?} {cause:?}");
                 let Some(rate) = rate else { continue };
-                let (old, new) = last[i].zip(readings[i]).expect("a rate has two totals");
+                let (old, new) = (last.expect("a rate has a poll before")[i], readings[i]);
+                let (old_total, new_total) = (old.total.expect("a rate has two totals"), new.total.expect("a rate has two totals"));
                 // One count more: a total has no part of a byte.
                 let highest = world.highest(i, old.time.start.real) + 1.0;
                 rates += 1;
-                overflows += u64::from(new.total < old.total);
+                overflows += u64::from(new_total < old_total);
                 largest = largest.max(rate / highest);
                 assert!(rate <= highest * (1.0 + ANSWER_SHARE_MAX), "seed {seed}, counter {i}: {rate} is above {highest}");
             }
-            last = readings;
+            last = Some(readings);
         }
     }
     println!("{sequences} sequences, {rates} rates, {overflows} of overflows, largest rate / true rate {largest:.3}");

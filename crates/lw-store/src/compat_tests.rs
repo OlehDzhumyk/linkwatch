@@ -198,6 +198,12 @@ fn router() -> RouterSample {
         wan_tx_mbps: Some(1.0),
         wan_rx_pps: Some(1.0),
         wan_tx_pps: Some(1.0),
+        no_rate: NoRates {
+            rx_mbps: Some(NoRateCause::NoTotal),
+            tx_mbps: Some(NoRateCause::NoTotal),
+            rx_pps: Some(NoRateCause::NoTotal),
+            tx_pps: Some(NoRateCause::NoTotal),
+        },
         bytes_saturated: true,
         wan_rx_bytes: Some(1),
         wan_tx_bytes: Some(1),

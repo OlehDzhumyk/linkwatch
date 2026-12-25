@@ -157,7 +157,7 @@ pub(super) fn strip_router(r: &mut RouterSample) {
         wan_tx_bytes,
         wan_rx_pkts,
         wan_tx_pkts,
-        // As stored: the source is a code of ours; the rates and the uptime are numbers.
+        // As stored: the source and the causes of an absent rate are codes of ours; the rates and the uptime are numbers.
         source: _,
         uptime_s: _,
         link_down_mbps: _,
@@ -166,6 +166,7 @@ pub(super) fn strip_router(r: &mut RouterSample) {
         wan_tx_mbps: _,
         wan_rx_pps: _,
         wan_tx_pps: _,
+        no_rate: _,
         bytes_saturated: _,
         counter_reset: _,
     } = r;
