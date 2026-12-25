@@ -260,9 +260,10 @@ mod tests {
         std::fs::write(&h.config, format!("data_dir = {:?}\n", other.display().to_string())).unwrap();
         assert!(go(&Config::default(), &h, Some(LevelArg::Diagnose), 48, false).0);
         let given = Given { config: None, data_dir: None };
-        let source = find(&given, &Service { path: &h.config, open }, &Need::Settings).unwrap();
+        let service = Service { path: &h.config, open };
+        let source = find(&given, &service, &Need::Settings).unwrap();
         assert_eq!(source.file(), h.config);
-        let cfg = source.load(&given).unwrap();
+        let cfg = source.load(&given, &service).unwrap();
         let (ok, out, _) = go(&cfg, &h, None, 48, false);
         assert!(ok && out.contains("configured: diagnose"), "{out}");
         assert!(go(&cfg, &h, Some(LevelArg::Deep), 2, false).0);
