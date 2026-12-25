@@ -548,9 +548,24 @@ async fn a_text_of_the_router_with_an_address_is_not_in_the_sample() {
     }
 }
 
+/// A state word that is not kept is an answer of the router: the poll is good. An empty answer is not.
+#[tokio::test]
+async fn a_poll_with_only_a_dropped_state_word_is_a_read() {
+    for (state, good) in [("10.77.0.2", true), ("", false)] {
+        let mut home = Home::new(move |a, _| match a {
+            "GET" => ok(&format!("<root>{LINE}</root>")),
+            _ => ok(&format!("<NewConnectionStatus>{state}</NewConnectionStatus>")),
+        })
+        .await;
+        let read = home.poller.poll(Ipv4Addr::LOCALHOST, &home.cfg).await;
+        assert_eq!(read.as_ref().is_ok(), good, "{state:?}: {read:?}");
+        assert_eq!(read.ok().and_then(|s| s.wan_status), None);
+    }
+}
+
 /// Review f8: a service whose type or address does not fit into a request is not used. A good one after it is.
 #[test]
-fn a_service_with_a_text_that_ends_a_line_or_a_quote_is_not_used() {
+fn a_service_with_a_character_that_it_does_not_need_is_not_used() {
     let base = parse_http_url("http://127.0.0.1:5000/d.xml").unwrap();
     let service = |stype: &str, ctrl: &str| format!("<service><serviceType>{stype}</serviceType><controlURL>{ctrl}</controlURL></service>");
     let line = "urn:schemas-upnp-org:service:WANIPConnection:1";
@@ -561,6 +576,14 @@ fn a_service_with_a_text_that_ends_a_line_or_a_quote_is_not_used() {
         (line.into(), "/i x".into()),
         (format!("{line}'"), "/i".into()),
         (format!("{line}<x"), "/i".into()),
+        (format!("{line}#x"), "/i".into()),
+        (format!("{line}\""), "/i".into()),
+        (format!("{line} x"), "/i".into()),
+        (format!("{line}\nx"), "/i".into()),
+        (format!("{line}\u{e9}"), "/i".into()),
+        (line.into(), "/i#x".into()),
+        (line.into(), "/i\"".into()),
+        (line.into(), "/i<x".into()),
         (line.into(), "/i\u{7f}".into()),
     ];
     for (stype, ctrl) in bad {
@@ -568,6 +591,11 @@ fn a_service_with_a_text_that_ends_a_line_or_a_quote_is_not_used() {
         assert_eq!(eps.wan_conn, None, "{stype} {ctrl}");
         let both = service(&stype, &ctrl) + &service(line, "/good?a=1&b=2");
         assert_eq!(crate::parse_igd_xml(&both, &base).wan_conn, Some((line.to_string(), "/good?a=1&b=2".to_string())));
+    }
+    let real = ["urn:schemas-upnp-org:service:WANIPConnection:2", "urn:dslforum-org:service:WANPPPConnection:1"];
+    for (stype, ctrl) in real.into_iter().zip(["/upnp/control/WANIPConn1", "http://127.0.0.1:5000/ctl_a.cgi?s=%41~1"]) {
+        let eps = crate::parse_igd_xml(&service(stype, ctrl), &base);
+        assert_eq!(eps.wan_conn, Some((stype.to_string(), ctrl.to_string())));
     }
 }
 

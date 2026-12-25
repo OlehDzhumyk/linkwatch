@@ -118,11 +118,11 @@ impl OutsideWatch {
     }
 }
 
-/// Writes what the router said in the pause after a poll.
-fn record_pause(ctx: &Ctx, watch: &mut OutsideWatch, read: router::PauseRead) {
+/// Writes what the router said in the pause after a poll. `link_of` reads the link of a path.
+fn record_pause(ctx: &Ctx, watch: &mut OutsideWatch, read: router::PauseRead, link_of: impl Fn(&str) -> Option<LinkState>) {
     let router::PauseRead { router, outside, facts } = read;
     // The router that answered, not the gateway of now: after a change of the gateway the old router can still answer.
-    let iface = || path_of_router(&ctx.ifaces.get(), &router, |name| link::read_with(name, false));
+    let iface = || path_of_router(&ctx.ifaces.get(), &router, &link_of);
     if let Some(addr) = outside
         && let Some(salt) = watch.salt(ctx)
         && let Some((hash, class)) = watch.note(&salt, &router, addr)
@@ -184,7 +184,7 @@ pub(super) async fn router_loop(ctx: Ctx) -> anyhow::Result<()> {
                 more = poller.read_in_pause(every) => more,
                 _ = rx.wait_for(|stop| *stop) => return Ok(()),
             };
-            record_pause(&ctx, &mut outside, more);
+            record_pause(&ctx, &mut outside, more, |name| link::read_with(name, false));
         }
         if sleep_or_stop(&mut rx, next.saturating_duration_since(tokio::time::Instant::now())).await {
             return Ok(());

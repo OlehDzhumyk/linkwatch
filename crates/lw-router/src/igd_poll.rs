@@ -79,6 +79,13 @@ pub(crate) async fn poll_endpoints(eps: &IgdEndpoints, clock: &Clock) -> anyhow:
     let now = clock();
     let mut readings: Readings = [Reading { total: Err(NoRateCause::NoTotal), time: PollTime { start: now, end: now } }; 4];
     let mut answers = Answers { clock, base: &eps.base, came: false, silent: None };
+    // The router gave a state word. It counts as a read also when the word is not kept.
+    let mut has_state = false;
+    let mut state_text = |xml: &str, tag: &str| {
+        let text = xml_tag_text(xml, tag);
+        has_state |= text.is_some();
+        text.filter(|text| no_address(text))
+    };
 
     if let Some(svc) = &eps.wan_common {
         if let Ok(xml) = answers.ask(svc, Action::LinkProperties).await {
@@ -94,19 +101,16 @@ pub(crate) async fn poll_endpoints(eps: &IgdEndpoints, clock: &Clock) -> anyhow:
         [sample.wan_rx_bytes, sample.wan_tx_bytes, sample.wan_rx_pkts, sample.wan_tx_pkts] = readings.map(|r| r.total.ok());
     }
 
-    let mut no_error = false;
     if let Some(svc) = &eps.wan_conn
         && let Ok(xml) = answers.ask(svc, Action::StatusInfo).await
     {
         sample.wan_status = state_text(&xml, "NewConnectionStatus");
         sample.last_error = state_text(&xml, "NewLastConnectionError");
-        no_error = sample.last_error.take_if(|e| e.eq_ignore_ascii_case("ERROR_NONE")).is_some();
+        sample.last_error.take_if(|e| e.eq_ignore_ascii_case("ERROR_NONE"));
         sample.uptime_s = xml_number(&xml, "NewUptime");
     }
 
-    let texts = [&sample.wan_access, &sample.phy_status, &sample.wan_status, &sample.last_error];
-    let read = no_error
-        || texts.into_iter().any(Option::is_some)
+    let read = has_state
         || readings.iter().any(|r| r.total.is_ok())
         || sample.uptime_s.is_some()
         || sample.link_down_mbps.or(sample.link_up_mbps).is_some();
@@ -119,11 +123,6 @@ pub(crate) async fn poll_endpoints(eps: &IgdEndpoints, clock: &Clock) -> anyhow:
 async fn soap_call(base: &HttpUrl, service: &Service, action: Action) -> anyhow::Result<String> {
     let (target, request) = action.request(base, service);
     http_exchange(&target, request.as_bytes(), HTTP_TIMEOUT).await
-}
-
-/// A state word of the router.
-fn state_text(xml: &str, tag: &str) -> Option<String> {
-    xml_tag_text(xml, tag).filter(|text| no_address(text))
 }
 
 /// A text of the router with an address in it must not reach the session: it can be the outside address of the home

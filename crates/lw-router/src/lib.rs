@@ -348,7 +348,7 @@ pub fn parse_igd_xml(xml: &str, base: &HttpUrl) -> IgdEndpoints {
         let Some(ctrl) = xml_tag_text(svc, "controlURL") else {
             continue;
         };
-        if !fits_a_request(&stype) || !fits_a_request(&ctrl) {
+        if !has_only(&stype, SERVICE_TYPE_SIGNS) || !has_only(&ctrl, CONTROL_URL_SIGNS) {
             continue;
         }
         if wan_common.is_none() && stype.contains(":service:WANCommonInterfaceConfig:") {
@@ -373,9 +373,14 @@ pub fn parse_igd_xml(xml: &str, base: &HttpUrl) -> IgdEndpoints {
     }
 }
 
-/// A service type or a control address goes into a request as it is, so it must not end a line or a quoted text.
-fn fits_a_request(text: &str) -> bool {
-    !text.contains(|c: char| c.is_control() || c.is_whitespace() || matches!(c, '"' | '\'' | '<'))
+/// The signs of a service type next to ASCII letters and digits: `urn:schemas-upnp-org:service:WANIPConnection:1`.
+const SERVICE_TYPE_SIGNS: &str = ":-._";
+/// The signs of a control address next to ASCII letters and digits: those of a URL with a path and a query.
+const CONTROL_URL_SIGNS: &str = "/:-._~?&=%+;,@!$*()";
+
+/// Both texts go into a request as they are, so only the characters that they need are good.
+fn has_only(text: &str, signs: &str) -> bool {
+    text.chars().all(|c| c.is_ascii_alphanumeric() || signs.contains(c))
 }
 
 fn find_ascii_ci(haystack: &str, needle: &str) -> Option<usize> {

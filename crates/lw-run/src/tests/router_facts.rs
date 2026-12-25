@@ -197,6 +197,42 @@ fn the_path_is_the_one_whose_gateway_answered() {
     assert_eq!(path_of_router(&ifaces, "192.0.2.1", |_| None), None, "nobody read the links");
 }
 
+/// Both events have the path of the router that answered, not of the gateway of now. The same outside address from
+/// another router is an event again.
+#[tokio::test]
+async fn the_events_are_of_the_router_that_answered() {
+    let dir = tempfile::tempdir().unwrap();
+    let (now, old) = ([192, 0, 2, 1], [198, 51, 100, 1]);
+    let mut cfg = Config::default();
+    cfg.targets.gateway = Some(std::net::IpAddr::from(now));
+    let (ctx, _stop) = ctx_on(dir.path(), &["lw-none0", "lw-none1"], cfg).await;
+    let meta = std::fs::read(dir.path().join("facts/meta.json")).unwrap();
+    ctx.live.update(|s| s.session = Some(serde_json::from_slice(&meta).unwrap()));
+    let mut feed = ctx.live.feed.subscribe();
+    let link_of = |name: &str| {
+        let gateway = if name == "lw-none0" { now } else { old };
+        Some(LinkState { gateway: Some(gateway.into()), carrier: true, ..Default::default() })
+    };
+    let mut watch = OutsideWatch::default();
+    for router in [old, old, now] {
+        let read = router::PauseRead {
+            router: Ipv4Addr::from(router).to_string(),
+            outside: router::OutsideAddr::of([10, 77, 0, 2].into()),
+            facts: Some(RouterFactsEvent::default()),
+        };
+        record_pause(&ctx, &mut watch, read, link_of);
+    }
+    let told = events_so_far(&ctx, &mut feed).await.into_iter().map(|ev| match ev {
+        EventKind::PublicAddr(p) => ("address", Some(p.iface)),
+        EventKind::RouterFacts(f) => ("facts", f.iface),
+        other => panic!("{other:?}"),
+    });
+    let of = |what, path: &str| (what, Some(path.to_string()));
+    let want =
+        [of("address", "lw-none1"), of("facts", "lw-none1"), of("facts", "lw-none1"), of("address", "lw-none0"), of("facts", "lw-none0")];
+    assert_eq!(told.collect::<Vec<_>>(), want);
+}
+
 /// How often each action was asked in `run` of the router task.
 async fn asked_in(kind: Kind, run: Duration) -> impl Fn(&str) -> usize {
     let dir = tempfile::tempdir().unwrap();
