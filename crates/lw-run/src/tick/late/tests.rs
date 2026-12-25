@@ -6,6 +6,7 @@ use super::*;
 use crate::fs_network_facts::{ctx_on, events_so_far};
 use crate::model::{EchoKind, Link6, ProbeRefusal, ReaderState, RefusedBy, ReplyTtl};
 use lw_sense::probe::late::{Asked, Hops};
+use tokio::sync::{mpsc, oneshot, watch};
 
 const GW: IpAddr = IpAddr::V4(Ipv4Addr::new(192, 0, 2, 1));
 const HOP: Ipv4Addr = Ipv4Addr::new(100, 64, 0, 1);
@@ -169,66 +170,67 @@ async fn stored(ctx: &Ctx, feed: &mut tokio::sync::broadcast::Receiver<Arc<Envel
 }
 
 /// A2: the event has the tick of the echo, not the tick in which the answer came. The tick does not wait for the answer.
-#[tokio::test(start_paused = true)]
+#[tokio::test]
 async fn a_late_answer_is_an_event_of_the_tick_that_sent_the_echo() {
     let dir = tempfile::tempdir().unwrap();
     let (ctx, _stop) = ctx_on(dir.path(), &["eth0"], Config::default()).await;
     let mut feed = ctx.live.feed.subscribe();
     let net = TickNet::default();
-    let after = |ms: u64, rtt: Option<f64>| async move {
-        tokio::time::sleep(Duration::from_millis(ms)).await;
-        rtt
-    };
+    let wait_for = |of: oneshot::Receiver<f64>| net.said().wait_for("eth0", place(), async move { of.await.ok() });
+    let ((answer, late), (silent, never)) = (oneshot::channel(), oneshot::channel());
     net.start_of_tick(at(0));
-    net.said().wait_for("eth0", place(), after(1500, Some(1500.0)));
-    net.said().wait_for("eth0", place(), after(3000, None));
+    wait_for(late);
+    wait_for(never);
     net.end_of_tick(&ctx);
     assert_eq!(stored(&ctx, &mut feed).await, [], "no answer yet");
     net.start_of_tick(at(1));
-    tokio::time::sleep(Duration::from_millis(1600)).await;
+    answer.send(1500.0).unwrap();
+    drop(silent);
+    tokio::task::yield_now().await; // The two waits end.
     net.end_of_tick(&ctx);
     assert_eq!(stored(&ctx, &mut feed).await, [reply("eth0", 0)]);
 }
 
 /// H3: three paths without any answer send 9 echoes a second each. 64 sockets wait, the rest is counted, and a wait that
 /// ends gives its place back.
-#[tokio::test(start_paused = true)]
+#[tokio::test]
 async fn at_most_64_sockets_wait_and_the_rest_is_counted() {
-    /// Counts the waits that are open now.
-    struct Open(Arc<AtomicU64>);
-    impl Drop for Open {
-        fn drop(&mut self) {
-            self.0.fetch_sub(1, Ordering::Relaxed);
-        }
-    }
-    let (open, net) = (Arc::new(AtomicU64::new(0)), TickNet::default());
+    // Each wait has a clone of `socket`: the count of the clones is the count of the open sockets.
+    let (socket, mut all_closed) = mpsc::channel::<()>(1);
+    let open = || socket.strong_count() - 1;
+    let net = TickNet::default();
     let before = LATE_UNWATCHED.load(Ordering::Relaxed);
-    let sent_of_a_tick = 3 * 9;
+    let unwatched = || LATE_UNWATCHED.load(Ordering::Relaxed) - before;
+    // The waits of a tick end when the value that it gives is dropped.
     let tick = || {
-        for _ in 0..sent_of_a_tick {
-            open.fetch_add(1, Ordering::Relaxed);
-            let socket = Open(open.clone());
+        let (window, _) = watch::channel(());
+        for _ in 0..3 * 9 {
+            let (socket, mut end) = (socket.clone(), window.subscribe());
             net.said().wait_for("eth0", place(), async move {
-                tokio::time::sleep(LATE_WINDOW).await;
+                let _ = end.changed().await;
                 drop(socket);
                 None
             });
         }
+        window
     };
-    let mut seen = Vec::new();
-    for _ in 0..3 {
-        tick();
-        seen.push((open.load(Ordering::Relaxed), LATE_UNWATCHED.load(Ordering::Relaxed) - before));
-        tokio::time::sleep(Duration::from_secs(1)).await;
+    let first = tick();
+    assert_eq!((open(), unwatched()), (27, 0));
+    let _second = tick();
+    assert_eq!((open(), unwatched()), (54, 0));
+    let _third = tick();
+    assert_eq!((open(), unwatched()), (64, 17));
+    drop(first);
+    while open() > 64 - 27 {
+        tokio::task::yield_now().await;
     }
-    assert_eq!(seen, [(27, 0), (54, 0), (64, 17)]);
-    tokio::time::sleep(Duration::from_millis(100)).await;
-    tick();
-    assert_eq!(LATE_UNWATCHED.load(Ordering::Relaxed) - before, 17, "the waits of the first tick ended");
+    let _fourth = tick();
+    assert_eq!((open(), unwatched()), (64, 17), "the waits of the first tick gave their places back");
     // I3, H4: the end of the loop (a stop, a new session) ends each wait at once.
     drop(net);
-    tokio::time::sleep(Duration::from_millis(1)).await;
-    assert_eq!(open.load(Ordering::Relaxed), 0, "no socket is left");
+    drop(socket);
+    let closed = tokio::time::timeout(Duration::from_secs(5), all_closed.recv()).await;
+    assert_eq!(closed, Ok(None), "no socket is left");
 }
 
 /// The rate bound: 60 events of a path, then 1 in 10 s with the count of the others. Another path has its own bound.

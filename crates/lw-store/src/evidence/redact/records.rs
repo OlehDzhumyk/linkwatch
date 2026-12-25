@@ -2,16 +2,16 @@
 //! shared rules for names and addresses, and says how to add a field). Every type and every field
 //! is named, with no `_` arm and no `..`.
 
+use super::probe::{multi, probe};
 use super::transport::{igmp_level, link_packets, packet_counters, socket_levels, tcp_settings_part};
 use super::{Obj, Redactor, Section, codes, holds_private, link};
 use crate::model::{
-    ChannelLoad, Envelope, HostCounters, HostRole, HostSample, Ipv4Scope, LanSample, LinkCounters, MultiResult, ProbeRefusal, ProbeResult,
-    Record, RouterSample, RunCounters, Sample, Sample6, ScanBss, ScanReport, SurveyEntry, TxWatchdog, WifiStation,
+    ChannelLoad, Envelope, HostCounters, HostSample, LanSample, LinkCounters, Record, RouterSample, RunCounters, Sample, Sample6, ScanBss,
+    ScanReport, SurveyEntry, TxWatchdog, WifiStation,
 };
 use chrono::{DateTime, Utc};
 use serde_json::Value;
 use std::collections::BTreeMap;
-use std::net::Ipv4Addr;
 
 impl Redactor {
     pub(super) fn copy(&mut self, e: &Envelope) -> Option<(Section, Value)> {
@@ -408,38 +408,6 @@ fn host_counters(h: &HostCounters) -> Value {
         .put("vpn_active", vpn_active)
         .put("trace_dropped", trace_dropped)
         .done()
-}
-
-/// The role of a DNS server address: the gateway of the path, else the lease role of its scope
-/// (`HostRole::of_scope`, task 0486 r3): `dns_public`, `lan` or `reserved`.
-fn dns_role(server: Ipv4Addr, gateway: Option<Ipv4Addr>) -> &'static str {
-    if Some(server) == gateway {
-        return "dns_router";
-    }
-    match HostRole::of_scope(Ipv4Scope::of(server)) {
-        HostRole::Public => "dns_public",
-        HostRole::Lan => "lan",
-        _ => "reserved",
-    }
-}
-
-fn probe(p: Option<&ProbeResult>, gateway: Option<Ipv4Addr>) -> Option<Value> {
-    // `host_ms`: task 0702 decides it.
-    let ProbeResult { ok, rtt_ms, err, server, host_ms: _, refused } = p?;
-    let server = server.map(|s| dns_role(s, gateway));
-    let refused = refused.as_ref().map(refusal);
-    Some(Obj::part().put("ok", ok).put("rtt_ms", rtt_ms).put("err", err).put("server", server).put("refused", refused).done())
-}
-
-/// Task 0668: a role and two numbers of the message. The address of the sender is never stored.
-fn refusal(r: &ProbeRefusal) -> Value {
-    let ProbeRefusal { by, icmp_type, code } = r;
-    Obj::part().put("by", by).put("icmp_type", icmp_type).put("code", code).done()
-}
-
-fn multi(m: &MultiResult) -> Value {
-    let MultiResult { ok, of, rtt_ms, host_ms } = m;
-    Obj::part().put("ok", ok).put("of", of).put("rtt_ms", rtt_ms).put("host_ms", host_ms).done()
 }
 
 fn sample(ts: DateTime<Utc>, s: &Sample) -> Value {

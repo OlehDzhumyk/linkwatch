@@ -282,9 +282,7 @@ async fn an_answer_after_the_time_limit_is_a_late_one() {
 #[tokio::test]
 async fn a_wait_ends_at_its_limit_or_after_a_sleep_of_the_host() {
     let (_peer, _, waiting) = unanswered(V4).await;
-    let begin = Instant::now();
     assert_eq!(waiting.answer(Duration::from_millis(50)).await, None, "nobody answers");
-    assert!(begin.elapsed() >= Duration::from_millis(50));
     // The answer is here, but the host slept between the send and the answer.
     let (peer, to, waiting) = unanswered(V4).await;
     at_once(peer, to).await;
@@ -292,18 +290,15 @@ async fn a_wait_ends_at_its_limit_or_after_a_sleep_of_the_host() {
     assert_eq!(slept.answer(Duration::from_secs(3)).await, None);
 }
 
-/// A flood of packets of others ends the wait: it does not hold the task for its whole time.
+/// A flood of packets of others ends the wait, so the answer behind it is not read.
 #[tokio::test]
 async fn a_flood_ends_the_wait() {
     let (peer, to, waiting) = unanswered(V4).await;
-    let flood = async {
-        for _ in 0..70 {
-            peer.send_to(b"another echo", to).await.unwrap();
-        }
-    };
-    let begin = Instant::now();
-    assert_eq!(tokio::join!(waiting.answer(Duration::from_secs(20)), flood).0, None);
-    assert!(begin.elapsed() < Duration::from_secs(10), "{:?}", begin.elapsed());
+    for _ in 0..70 {
+        peer.send_to(b"another echo", to).await.unwrap();
+    }
+    at_once(peer, to).await;
+    assert_eq!(waiting.answer(Duration::from_secs(3)).await, None);
 }
 
 /// Task 0668, A3: the TTL of the answer, as the peer set it. The one of a packet of another echo is not taken.

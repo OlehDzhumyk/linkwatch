@@ -26,6 +26,7 @@
 
 mod codes;
 mod events;
+mod probe;
 mod records;
 mod transport;
 
