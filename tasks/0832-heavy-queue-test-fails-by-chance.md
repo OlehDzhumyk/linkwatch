@@ -23,9 +23,10 @@ The merge CI of 0828 was red on 2026-12-24 in `a_window_rebuild_on_the_heavy_que
 
 - A stop of the whole process for 1.6 s (SIGSTOP) gives the red text: 10 of 10 runs of the old test. Load on the CPUs alone never did: 0 of 10 runs, and no late tick with 150 busy threads for each CPU.
 - So the probable cause of 2026-12-24 is a stop of the CI host. One CI host is a virtual machine (WSL2). The log of the red run has no data about it: this is an inference, not a proof.
-- The test has witness threads that only nap. A late tick is excused only when a witness saw the host stop, and only for the time of the stop. The limit for "late" is the same, and there is no retry.
-- A run with an excused tick is green and prints "NOT PROVED: the host stopped". nextest hides the output of a green test (`success-output = "never"` in `.config/nextest.toml`), so only a run with `--success-output final` shows it.
+- The test has witness threads that only nap. A late tick is excused only when all of them were late at the same time after the tick was due, and only for that time. The limit for "late" is the same, and there is no retry.
+- A run with an excused tick is green and prints "NOT PROVED: the host stopped". `success-output = "final"` in `.config/nextest.toml` shows it in CI.
 - With load, a rebuild on the queue made no tick late. No product defect was found.
+- Limit: the witnesses are threads of the test process. Our own fault that stops every thread of the process looks the same as a stop of the host.
 
 ## How to check
 
