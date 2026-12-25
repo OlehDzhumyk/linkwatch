@@ -29,7 +29,7 @@ use super::stamp::Stamps;
 use super::v6::{Stage, code_at};
 use super::{err_code, ms};
 use crate::model::{ProbeResult, host_ms_step};
-use socket2::Socket;
+use socket2::{SockAddr, Socket};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime};
 use tokio::net::UdpSocket;
@@ -53,8 +53,8 @@ pub static WRONG_TOKENS: AtomicU64 = AtomicU64::new(0);
 pub struct Echoed {
     /// The result, as [`super::icmp::ping`] gives it, and who refused the echo.
     pub result: ProbeResult,
-    /// What the kernel said to the options. A host that may not open an echo socket refuses them too. `None`: no echo was
-    /// sent for another cause, so nobody asked.
+    /// What the kernel said to the options. Both are refused when this host may not open an echo socket. `None`: no
+    /// echo was sent for another cause, so nobody asked.
     pub asked: Option<Asked>,
     /// The TTL of the answer. `None`: no answer in time, or the kernel does not give it.
     pub ttl: Option<u8>,
@@ -62,11 +62,36 @@ pub struct Echoed {
     pub waiting: Option<Waiting>,
 }
 
+/// Why an echo did not leave this host, with the error code of the probe.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum NotSent {
+    /// The kernel gave no echo socket for this path.
+    Socket(&'static str),
+    /// There is a socket, but not to this target.
+    Target(&'static str),
+}
+
+impl NotSent {
+    pub(super) fn code(self) -> &'static str {
+        match self {
+            Self::Socket(code) | Self::Target(code) => code,
+        }
+    }
+}
+
+/// Connects the echo socket to its target. This sends nothing.
+pub(super) fn connect(sock: Socket, dst: &SockAddr) -> Result<Socket, NotSent> {
+    sock.connect(dst).map_err(|e| NotSent::Target(err_code(&e, "connect_failed")))?;
+    Ok(sock)
+}
+
 impl Echoed {
-    pub(super) fn not_sent(code: &'static str) -> Self {
+    /// Only a host that may not open the socket has no detail for this cause. A path without a device or a route, and one
+    /// target that is refused, say nothing about the options.
+    pub(super) fn not_sent(why: NotSent) -> Self {
         let no = Err(std::io::ErrorKind::PermissionDenied);
-        let asked = (code == "permission").then_some(Asked { errors: no, ttl: no });
-        Self { result: ProbeResult::fail(code), asked, ttl: None, waiting: None }
+        let asked = (why == NotSent::Socket("permission")).then_some(Asked { errors: no, ttl: no });
+        Self { result: ProbeResult::fail(why.code()), asked, ttl: None, waiting: None }
     }
 }
 
@@ -95,7 +120,7 @@ pub(super) async fn echo_in_tick(
     let (mut stamps, asked) = Stamps::ask_all(&sock);
     let sock = match UdpSocket::from_std(sock.into()) {
         Ok(s) => s,
-        Err(e) => return Echoed::not_sent(err_code(&e, "socket_failed")),
+        Err(e) => return Echoed::not_sent(NotSent::Target(err_code(&e, "socket_failed"))),
     };
     let (begin, slept_ns) = (Instant::now(), slept_ns());
     let (result, end) = echo_on(&mut stamps, &sock, pkt, deadline, &is_ours).await;

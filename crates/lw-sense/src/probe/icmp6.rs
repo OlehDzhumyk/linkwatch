@@ -10,7 +10,7 @@
 //! destination (`fe80::/10`, the usual IPv6 gateway) gets the index of `iface` as its scope.
 
 use super::bind::bind_socket;
-use super::echo::{Echoed, deadline_after, echo, echo_in_tick};
+use super::echo::{Echoed, NotSent, connect, deadline_after, echo, echo_in_tick};
 use super::late::EchoAt;
 use super::v6::{Stage, code_at};
 use super::{err_code, random_bytes};
@@ -29,7 +29,7 @@ pub async fn ping(iface: &str, dst: Ipv6Addr, timeout: Duration) -> ProbeResult 
     let deadline = deadline_after(timeout);
     let sock = match open_to(iface, dst) {
         Ok(s) => s,
-        Err(code) => return ProbeResult::fail(code),
+        Err(why) => return ProbeResult::fail(why.code()),
     };
     let (pkt, is_ours) = request();
     echo(sock, &pkt, deadline, is_ours).await
@@ -40,19 +40,18 @@ pub async fn ping_in_tick(iface: &str, dst: Ipv6Addr, timeout: Duration, at: Ech
     let deadline = deadline_after(timeout);
     let sock = match open_to(iface, dst) {
         Ok(s) => s,
-        Err(code) => return Echoed::not_sent(code),
+        Err(why) => return Echoed::not_sent(why),
     };
     let (pkt, is_ours) = request();
     echo_in_tick(sock, &pkt, deadline, is_ours, at).await
 }
 
 /// A socket through `iface` that gives only the answers of `dst`.
-fn open_to(iface: &str, dst: Ipv6Addr) -> Result<Socket, &'static str> {
-    let sock = open(iface)?;
+fn open_to(iface: &str, dst: Ipv6Addr) -> Result<Socket, NotSent> {
+    let sock = open(iface).map_err(NotSent::Socket)?;
     let scope = if is_link_local(dst) { crate::link::ifindex_sysfs(iface).known().unwrap_or(0) } else { 0 };
     // Connecting gives hard ICMPv6 errors (prohibited, port unreachable) as a recv error instead of a timeout.
-    sock.connect(&SockAddr::from(SocketAddrV6::new(dst, 0, 0, scope))).map_err(|e| err_code(&e, "connect_failed"))?;
-    Ok(sock)
+    connect(sock, &SockAddr::from(SocketAddrV6::new(dst, 0, 0, scope)))
 }
 
 /// A new echo request, and the check for its answer.
