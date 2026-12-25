@@ -4,8 +4,8 @@
  * Why one WAN rate of a [`RouterSample`](super::RouterSample) is absent. No cause says that the router or the
  * network is at fault: this host can make most of them too, and the text of the value says so.
  *
- * Two causes can be true in one poll. The first one in the order of the values here is stored: first what this
- * host did, then what the comparison lacks, then the time, then the totals themselves. There a cause that this
+ * Two causes can be true in one poll. The first one in the order of the values here is stored: first
+ * `first_poll`, then a sleep of this host, then what the comparison lacks, then the time, then the totals themselves. There a cause that this
  * counter shows alone goes before `total_went_back`, which another counter can make. `too_fast` is the last one:
  * it needs a growth that nothing else puts in doubt.
  */

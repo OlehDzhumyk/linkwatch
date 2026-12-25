@@ -27,7 +27,7 @@ Files you own: `crates/lw-router/src/**`, `crates/lw-model/src/model/observer_sa
 
 ## Decision
 
-One cause for each rate, as a field in each poll with an absent rate (`router.no_rate`), not an event: the four rates have different causes in one poll, and a reader of one line needs no other line. Size for one week at a poll each 15 s (40,320 polls, not compressed): a good router 0 bytes in each poll with four rates (its first poll has 102 bytes); a router without counters 94 bytes in each poll, 3.8 MB. With `slow_answer` in all four rates of each poll it is 4.3 MB.
+One cause for each rate, as a field in each poll with an absent rate (`router.no_rate`), not an event: the four rates have different causes in one poll, and a reader of one line needs no other line. Size for one week at a poll each 15 s (40,320 polls, not compressed): a good router 0 bytes in each poll with four rates (its first poll has 102 bytes); a router without counters 94 bytes in each poll, 3.8 MB. With `slow_answer` in all four rates of each poll it is 4.3 MB. A poll each 5 s, the shortest pause: three times as much (11.4 MB for a router without counters).
 
 ## State table
 
@@ -52,6 +52,7 @@ Written before the code. "Rates": which of the four have the cause. The rows are
 | H1: an answer over a fifth of the time, now or before | `slow_answer` | the totals of that request | `a_time_that_...` |
 | H2: a counter at 0 that was above 0, and the poll after it | `zero_total` | its own | `a_total_that_gives_no_rate_...` |
 | H2: the first 0 of another counter, without a proof | `total_went_back` | the other three | `a_total_that_gives_no_rate_...` |
+| H2: a counter that comes back from 0 with a small total, without a proof | `zero_total`; the other three `total_went_back` | all | `a_counter_that_comes_back_from_0_has_...` |
 | H2: a counter that was never above 0 | none, the rate 0 | | `a_total_that_gives_no_rate_...` |
 | the total stays at the 32-bit limit | `at_limit` | its own | `a_total_that_gives_no_rate_...` |
 | H2: a real reset | `total_went_back` | all | `a_total_that_gives_no_rate_...` |

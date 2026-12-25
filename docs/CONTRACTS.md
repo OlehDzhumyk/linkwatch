@@ -145,7 +145,7 @@ is never counted as a kept line.
   task 0833). Two causes at the same time: the first one in the order of the enum is stored, and a sleep of this host goes
   first after `first_poll`. No cause blames the router or the network: `failed_polls`, `no_answer` and `slow_answer` can come
   from this host too. An unknown cause reads as `other`. Size for one week at a poll each 15 s: 0 bytes for a poll with four
-  rates, 3.8 MB for a router without counters. Guests and evidence bundles get the codes as they are.
+  rates, 3.8 MB for a router without counters (with the shortest pause, 5 s: 11.4 MB). Guests and evidence bundles get the codes as they are.
 - A rate over the counters of another device needs the real time with the sleep of the host
   (`lw_clock::boot_ns`), never `Instant` and never the wall clock (`crates/lw-router/src/poll_time.rs`, task 0824). A
   counter of this host stands still in a sleep: its time is `mono_ns`.
