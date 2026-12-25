@@ -135,7 +135,7 @@ fn host_counters(now: &HostRead, before: Option<&HostRead>, not_seen: &mut Vec<S
         // The sentinels of task 0424 add their fields after this read.
         ..Default::default()
     };
-    let mut per_cpu = |name: &str, get: fn(&HostRead) -> Option<&[(u32, u32)]>| {
+    let mut per_cpu = |name: &str, get: fn(&HostRead) -> Option<&[host::CpuCount]>| {
         if get(now).is_none() {
             not_seen.push(name.to_string());
         }
