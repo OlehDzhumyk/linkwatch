@@ -3,10 +3,10 @@
 <!-- Read at the start of every session. Rewrite at the end of each wave, then run `ak handoff check`
      in the main checkout. Max 80 lines, 6000 bytes. No history: git, task files, CHANGELOG. -->
 
-Updated: 2026-12-25 by coordinator thread 13 (wave: 0700, 0853 and 0668 merged; full CI runs)
+Updated: 2026-12-25 by coordinator thread 13 (wave closed: 0700, 0853, 0668 merged and pushed)
 
 ## 1. State
-- master HEAD: 0fef7bef plus task files — CI: green at 0fef7bef, pushed 2026-12-25. No worker runs — last release: v1.1.1
+- master HEAD: 22c4dec5 plus this file — full CI green on a CI host at 22c4dec5, pushed 2026-12-25. No worker runs — last release: v1.1.1
 - The coordinator writes no code. TWO code-writing workers at a time (owner 2026-12-25): one on collectors, one on small independent tasks, no shared files; a round 2 counts too; reviewers may run beside. Opus 5.6 for both.
 - Rules for tests, merges, reviews and models: `docs/process/coordinator.md`. Neon has no quota: an Opus reviewer takes its place.
 - Owner 2026-12-24 and 2026-12-25: work until the backlog is empty; accepted specs may start in the order of section 3; the coordinator may run `ak self-update`.
@@ -17,7 +17,7 @@ Updated: 2026-12-25 by coordinator thread 13 (wave: 0700, 0853 and 0668 merged; 
 ## 2. In flight
 | Task | Branch | T3 thread | Next action |
 |------|--------|-----------|-------------|
-| Analysis concept (owner 2026-12-25) | – | – | order: audit, clean-up, then Fable 5.2 (`high`); it does not see the audit. Draft: `.git/briefs/analysis-concept.md` |
+| Analysis concept (owner 2026-12-25) | – | – | first the clean-up of documents and tasks (section 3, row 0), then recheck paths and ids of the draft `.git/briefs/analysis-concept.md`, then Fable 5.2 (`claude-fable-5-2`, `high`). It must not see the audit |
 | 0600 analyzer reads the new signals (paused at 6c438ec1) | `t3/task-0600-1` | "0600" | after the collectors; review r2 has open musts. Plan: `.git/handover/report-0654.md` |
 | Trial of `ak ui` (`docs/ui/`) | `trial/ak-ui-docs` | – | not pushed; keep. Result: `.git/handover/ak-ui-trial-2026-12-25.md`; merge is allowed: 0855 |
 
@@ -27,7 +27,8 @@ Before a release read each `.git/handover/private-*.md` (0852 can take the route
 
 ## 3. Next (ordered)
 `depends` of a task wins. Waves and conflicts: `docs/design/feature-map.md` section 3.
-1. Collectors: 0844, 0684, 0643; 0847, 0670, 0671, 0682, 0686, 0688, 0689. 0760 before 0672. 0822 with the first collector that changes IPv6. Small: 0855 (owner: yes), 0854 (after 0668), 0801, 0831, 0842, 0845, 0850, 0852.
+0. FIRST: clean-up by `.git/handover/audit-2026-12-25.md` (sections 2.1 only out of date or double, 2.2, 2.5, text fixes A1-A16; A5 is false, see its section 6). Start with `collection-inventory.md`, `platform-signals.md`, `FAILURE-SCENARIOS.md`. Then 0855, then the concept.
+1. Collectors: 0844, 0684, 0643; 0847, 0670, 0671, 0682, 0686, 0688, 0689. 0760 before 0672. 0822 with the first collector that changes IPv6. Small: 0855 (owner: yes), 0854, 0801, 0831, 0842, 0845, 0850, 0852.
    Then 0841 and one recording of 7 days on lab (0755); the owner names the day.
 2. Analysis (not before the concept): 0784, 0787, 0703, 0769, 0799, 0821, 0823, 0835.
 3. Export for an AI (0820): postponed until the collectors are done (text also on `t3/task-0820-spec`, nothing to merge). 0703 before 0632. 0702 before 0644. 0701 before an analysis reads `adapter_at`.
@@ -43,7 +44,6 @@ Before a release read each `.git/handover/private-*.md` (0852 can take the route
 | 4 | Real computers: Windows (0680, 0681), cable (0221), Raspberry Pi and rpm host (0601), phone (0576) | wait |
 | 14 | Not chosen: GitHub protection of `master` and `v*` tags; `SECURITY.md`; a linter for promises without `await` | yes |
 | 19 | Plan editor: `docs/design/site-editor.md` section 12 and its mockup (0778, 0779, 0781-0783) | list first, then look, then the drawing |
-| 21 | Clean-up (owner: yes to 2.2-2.5; the queue stays: no mass deferral, only update, merge or delete what is out of date or double). Section 6 of `.git/handover/audit-2026-12-25.md`: A5 is false. The tool check blocks my removal: the owner runs it, lists `cleanup-2026-12-25-*.txt` | keep the files |
 | 6 | An older version of this file, in public git history, holds a Wi-Fi network name | leave history; no new names |
 
 ## 5. Known traps
@@ -52,10 +52,11 @@ Before a release read each `.git/handover/private-*.md` (0852 can take the route
 - `ak merge` needs a clean main checkout; do not commit while it runs. With CI: first `set -a; . .git/handover/ci-host.txt; set +a`, then `FULL=1 AK_CI_PASS_ENV=FULL caffeinate -is ak merge ...`.
 - Report line 3 is `BRANCH: <name> (head ...)`: no comma after the name. A brief has `Files you own:` (backticked paths only) and `Base:`.
 - Owner-only files: `.agent-kit.toml`, `ci/remote.conf`, `ci/Containerfile`, `scripts/ci.sh`, `.github/workflows`.
-- Held branches, do not merge or delete: `t3/w45-0326-2b-red`, `t3/task-0612-red`, `t3/w8-tick`, `t3/task-0340-on-base`, `t3/task-0316-f3`, `t3/task-0320`.
-- Unmerged, owner decides: `t3/718c924f`, `t3/ed7720a7` (uncommitted test edits), `t3/implement-task-0247`, `t3/implement-task-0283`, `t3/implement-task-0292-on-base`, `t3/review-0316-f3-restart-episode`, `t3/review-0322-verdict-refactor`, `t3/review-one-path-verdict-0323`.
+- Held branches, do not merge or delete: `t3/w8-tick`, `t3/task-0340-on-base`, `t3/task-0320`. Unmerged, owner decides: `t3/ed7720a7` (uncommitted test edits). The 11 deleted ones: `.git/handover/cleanup-2026-12-25.bundle`.
+- The safety check of Claude Code blocks a bulk removal of worktrees: give the owner a list and the command.
 
 ## 6. Pending
+- Before 0755: a real check of 0668 on a device (ICMP error on a ping socket, sleep, load); the CI container cannot do it. 0763 before 0670 and 0673.
 - When neon has quota: one cumulative review of the risky changes since 2026-12-19.
 - Briefs ready (`@BASE@` to fill) in `.git/briefs/`: 0684, 0643, 0678, 0691, 0692, 0693, 0784.
 - Last architecture pass: `.git/handover/arch-review-15.md` (base 26c2572c).
