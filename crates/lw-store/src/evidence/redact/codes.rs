@@ -8,7 +8,7 @@
 /// The sources that a counters read can miss: the texts of `lw-sense` (`run_counters.rs`,
 /// `run_counters/`, `sentinels.rs`, `tx_watchdog.rs`) and of the counters task of `lw-run` (`read_timeout`). A new source goes into
 /// this list too; without that a bundle shows it as `other`.
-const SOURCES: [&str; 107] = [
+const SOURCES: [&str; 111] = [
     "carrier_changes",
     "rx_errors",
     "tx_errors",
@@ -118,6 +118,10 @@ const SOURCES: [&str; 107] = [
     "net_softirqs",
     "irq_stall_us",
     "interrupts",
+    "own_cpu_ms",
+    "own_cpu_wait_us",
+    "own_forced_switches",
+    "own_rss_kb",
 ];
 
 /// A text of `not_seen` as `<source>`, `<iface>:<source>` or `<iface>` (the interface was not

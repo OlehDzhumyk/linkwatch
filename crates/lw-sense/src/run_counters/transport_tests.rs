@@ -312,7 +312,7 @@ fn settings_that_are_not_read_get_three_tries_and_one_value_ends_them() {
 fn a_system_without_the_files_has_no_group_and_no_name() {
     let t = Tree::new();
     let root = t.0.join("none");
-    for (built, names) in [(false, [21, 21, 21]), (true, [21 + 47 + 17, 21 + 47, 21 + 47 + 17])] {
+    for (built, names) in [(false, [21, 21, 21]), (true, [21 + 51 + 17, 21 + 51, 21 + 51 + 17])] {
         let mut c = Collector { built, ..Collector::new(&root, vec!["eth0".into()]) };
         let mut levels = HostLevels::new(&root);
         levels.built = built;
@@ -320,7 +320,11 @@ fn a_system_without_the_files_has_no_group_and_no_name() {
             let mut line = c.read(secs * S);
             levels.add(secs * S, &mut line);
             assert_eq!(line.not_seen.len(), names, "{built} {secs}: {:?}", line.not_seen);
-            assert_eq!((line.packets.is_some(), line.cpu.is_some(), line.sockets.is_some()), (built, built, built && secs != 11), "{secs}");
+            assert_eq!(
+                (line.packets.is_some(), line.cpu.is_some(), line.own.is_some(), line.sockets.is_some()),
+                (built, built, built, built && secs != 11),
+                "{secs}"
+            );
             assert_eq!((line.tcp_settings, &line.links[0].igmp), (None, &None), "{built} {secs}");
         }
     }

@@ -616,12 +616,14 @@ fn a_counters_line_keeps_what_the_host_did() {
         "cpu": {
             "cpu_busiest_pct": 0.0, "cpu_irq_pct": 1.5, "cpu_softirq_pct": 2.5, "cpu_iowait_pct": 3.5, "cpu_steal_pct": 4.5,
             "procs_running": 0, "procs_blocked": 6, "net_softirqs": 7, "net_softirqs_busiest_pct": 8.5, "irq_stall_us": 9
-        }
+        },
+        "own": {"own_cpu_ms": 0, "own_cpu_wait_us": 21, "own_forced_switches": 22, "own_rss_kb": 23}
     }"#,
     )
     .unwrap();
     // Each value but one is a source of `not_seen` too.
-    let mut names: Vec<String> = line["cpu"].as_object().unwrap().keys().cloned().collect();
+    let groups = ["cpu", "own"];
+    let mut names: Vec<String> = groups.iter().flat_map(|g| line[*g].as_object().unwrap().keys().cloned()).collect();
     names.retain(|n| n != "net_softirqs_busiest_pct");
     names.push("eth0:interrupts".into());
     line["not_seen"] = serde_json::json!(names);

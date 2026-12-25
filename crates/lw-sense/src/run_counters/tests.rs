@@ -49,6 +49,10 @@ impl Tree {
         t.link(2, 5);
         t.host(100, &[(0, 7), (1, 0)]);
         t.idle_cpu(0);
+        t.put("proc/self/stat", "7 (linkwatch) S 1 7 7 0 -1 0 0 0 0 0 5 5 0 0 20 0 1 0 9 9 9\n");
+        t.put("proc/self/status", "VmRSS:\t 9000 kB\n");
+        t.put("proc/self/task/7/schedstat", "5 5 5\n");
+        t.put("proc/self/task/7/status", "nonvoluntary_ctxt_switches:\t5\n");
         t.put("proc/interrupts", "      CPU0\n 45:   7   IO-APIC   45-edge   eth0\n");
         t.put(
             "proc/softirqs",
@@ -388,8 +392,8 @@ fn a_host_without_the_sources_lists_them_as_not_seen() {
     assert_eq!(no_linux.host, HostCounters::default());
     assert_eq!(
         no_linux.not_seen.len(),
-        68,
-        "the interface, 20 host sources, 38 packet counters and 9 of the CPUs: {:?}",
+        72,
+        "the interface, 20 host sources, 38 packet counters, 9 of the CPUs and 4 of linkwatch: {:?}",
         no_linux.not_seen
     );
 }

@@ -2061,3 +2061,12 @@ LinkInterrupts.busiest_cpu
 LinkInterrupts.busiest_pct
 LinkInterrupts.count
 ReaderName = "interrupts"
+OwnCounters
+OwnCounters.own_cpu_ms
+OwnCounters.own_cpu_wait_us
+OwnCounters.own_forced_switches
+OwnCounters.own_rss_kb
+ReaderName = "own_cpu"
+ReaderName = "own_status"
+ReaderName = "own_wait"
+RunCounters.own

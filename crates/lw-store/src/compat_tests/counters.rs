@@ -3,6 +3,11 @@
 use super::text;
 use crate::model::*;
 
+/// A literal with each field set to 1: a new field does not compile until it is here.
+macro_rules! ones {
+    ($group:ident: $($field:ident)+) => { $group { $($field: Some(1)),+ } };
+}
+
 pub(super) fn counters() -> RunCounters {
     let link = LinkCounters {
         iface: text(),
@@ -63,6 +68,7 @@ pub(super) fn counters() -> RunCounters {
         host,
         packets: Some(Box::new(packets())),
         cpu: Some(Box::new(cpu())),
+        own: Some(Box::new(ones![OwnCounters: own_cpu_ms own_cpu_wait_us own_forced_switches own_rss_kb])),
         sockets: Some(Box::new(sockets())),
         tcp_settings: Some(Box::new(TcpSettings {
             tcp_congestion: Some(CongestionControl::Cubic),
@@ -75,11 +81,6 @@ pub(super) fn counters() -> RunCounters {
         echo_late_unwatched: Some(1),
         not_seen: vec![text()],
     }
-}
-
-/// A literal with each field set to 1: a new field does not compile until it is here.
-macro_rules! ones {
-    ($group:ident: $($field:ident)+) => { $group { $($field: Some(1)),+ } };
 }
 
 fn packets() -> PacketCounters {

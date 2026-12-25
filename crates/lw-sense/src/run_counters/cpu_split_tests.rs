@@ -35,7 +35,8 @@ fn put_stat(t: &Tree, cpus: &[(u32, Vec<u64>)]) {
 /// One read of the CPUs alone, with the comparison of the collector.
 fn read(c: &mut Collector, secs: u64) -> (CpuCounters, Vec<String>) {
     let r = c.read(secs * S);
-    (*r.cpu.expect("the group is in each line"), r.not_seen)
+    let not_seen = r.not_seen.into_iter().filter(|n| !n.starts_with("own_")).collect();
+    (*r.cpu.expect("the group is in each line"), not_seen)
 }
 
 /// The brief: one of 64 CPUs is at 100 %, and the mean is 2 %.

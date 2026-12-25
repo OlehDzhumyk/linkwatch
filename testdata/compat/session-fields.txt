@@ -90,6 +90,11 @@ counters.links[].tx_watchdog.queues
 counters.links[].tx_watchdog.total
 counters.links[].tx_watchdog.why
 counters.not_seen
+counters.own
+counters.own.own_cpu_ms
+counters.own.own_cpu_wait_us
+counters.own.own_forced_switches
+counters.own.own_rss_kb
 counters.packets
 counters.packets.icmp_in_dest_unreachs
 counters.packets.icmp_in_param_probs

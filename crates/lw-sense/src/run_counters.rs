@@ -22,6 +22,10 @@ mod link;
 #[cfg(test)]
 #[path = "run_counters_tests.rs"]
 mod not_seen_tests;
+mod own;
+#[cfg(test)]
+#[cfg(target_os = "linux")]
+mod own_tests;
 mod psi;
 // The reads per system (docs/design/platform-seam.md): a file and its pair with the same functions.
 #[cfg(target_os = "linux")]
@@ -41,6 +45,7 @@ use host::HostRead;
 use irq::IrqRead;
 pub use levels::HostLevels;
 pub use link::LinkRead;
+use own::OwnRead;
 pub use psi::Psi;
 pub use transport::SourceRead;
 use transport::{PacketRead, Table, growth, outcome};
@@ -64,6 +69,7 @@ struct Reading {
     packets: PacketRead,
     cpu: CpuRead,
     irq: IrqRead,
+    own: OwnRead,
 }
 
 impl Collector {
@@ -96,12 +102,13 @@ impl Collector {
         // `not_built` one time for the run.
         let packets = self.built.then(|| Box::new(now.packets.since(before.map(|b| &b.packets), &mut not_seen)));
         let cpu = self.built.then(|| Box::new(now.cpu.since(before.map(|b| &b.cpu), &mut not_seen)));
+        let own = self.built.then(|| Box::new(now.own.since(before.map(|b| &b.own), &mut not_seen)));
         let secs = before.map(|b| mono_ns.saturating_sub(b.mono_ns) as f64 / 1e9);
         self.before = Some(now);
-        RunCounters { secs, links, host, packets, cpu, not_seen, ..Default::default() }
+        RunCounters { secs, links, host, packets, cpu, own, not_seen, ..Default::default() }
     }
 
-    /// What the last read of each source of the packet counters and of the CPUs gave, for `reader_state`.
+    /// What the last read of each source of the whole host and of linkwatch itself gave, for `reader_state`.
     pub fn sources(&self) -> &[SourceRead] {
         &self.sources
     }
@@ -124,7 +131,8 @@ impl Collector {
             (ReaderName::ProcSnmp, outcome(snmp_file, packets.has_snmp())),
             (ReaderName::ProcNetstat, outcome(netstat_file, packets.has_netstat())),
         ];
-        self.sources.extend(cpu_sources);
+        let (own, own_sources) = OwnRead::read(&self.root);
+        self.sources.extend(cpu_sources.into_iter().chain(own_sources));
         Reading {
             mono_ns,
             links: self.ifaces.iter().map(|i| LinkRead::of(&self.root, i)).collect(),
@@ -132,6 +140,7 @@ impl Collector {
             packets,
             cpu,
             irq: IrqRead::read(&self.root, &self.ifaces),
+            own,
         }
     }
 }

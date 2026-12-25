@@ -25,6 +25,9 @@ pub struct RunCounters {
     /// The work of the CPUs of this host (task 0684). Absent: not read, as `packets`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cpu: Option<Box<CpuCounters>>,
+    /// The load of linkwatch itself (task 0684). Absent: not read, as `packets`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub own: Option<Box<OwnCounters>>,
     /// The sockets and the connection table now. Absent: not due in this round (each 60 s), or not read as `packets`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sockets: Option<Box<SocketLevels>>,
@@ -42,8 +45,8 @@ pub struct RunCounters {
     pub echo_late_unwatched: Option<u64>,
     /// The sources that this read did not see: no file, no permission, not Linux. `<source>` for
     /// the host, `<iface>:<source>` for a path. Not seen is unknown, never good. For the counters of
-    /// `packets` and `cpu` also: the source was read, but its change is not known (a lower value than before, or
-    /// no value at the read before). A system that is not Linux does not name the sources of `packets`, `cpu`,
+    /// `packets`, `cpu` and `own` also: the source was read, but its change is not known (a lower value than before, or
+    /// no value at the read before). A system that is not Linux does not name the sources of `packets`, `cpu`, `own`,
     /// `sockets`, `igmp` and `tcp_settings` here: `reader_state` says `not_built` one time for the run.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[cfg_attr(feature = "ts", ts(optional = nullable))]

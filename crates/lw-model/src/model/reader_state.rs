@@ -61,6 +61,13 @@ pub enum ReaderName {
     /// The interrupts of a path in `/proc/interrupts`: `interrupts` of the path in the records `counters`. `no_source`: no
     /// line is certainly of this adapter, as for a USB adapter.
     Interrupts,
+    /// The file `/proc/self/stat`: `own_cpu_ms` in `own` of the records `counters`.
+    OwnCpu,
+    /// The files `/proc/self/task/*/schedstat`: `own_cpu_wait_us` in `own`. `no_source`: this kernel does not count it.
+    OwnWait,
+    /// The files `status` of the process and of its threads: `own_rss_kb` and `own_forced_switches` in `own`. The state is
+    /// that of `/proc/self/status`.
+    OwnStatus,
     /// A name of a newer version.
     #[serde(other)]
     Other,

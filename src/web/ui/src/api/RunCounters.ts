@@ -2,6 +2,7 @@
 import type { CpuCounters } from "./CpuCounters.js";
 import type { HostCounters } from "./HostCounters.js";
 import type { LinkCounters } from "./LinkCounters.js";
+import type { OwnCounters } from "./OwnCounters.js";
 import type { PacketCounters } from "./PacketCounters.js";
 import type { SocketLevels } from "./SocketLevels.js";
 import type { TcpSettings } from "./TcpSettings.js";
@@ -24,6 +25,10 @@ packets?: PacketCounters,
  */
 cpu?: CpuCounters, 
 /**
+ * The load of linkwatch itself (task 0684). Absent: not read, as `packets`.
+ */
+own?: OwnCounters, 
+/**
  * The sockets and the connection table now. Absent: not due in this round (each 60 s), or not read as `packets`.
  */
 sockets?: SocketLevels, 
@@ -45,8 +50,8 @@ echo_late_unwatched?: number,
 /**
  * The sources that this read did not see: no file, no permission, not Linux. `<source>` for
  * the host, `<iface>:<source>` for a path. Not seen is unknown, never good. For the counters of
- * `packets` and `cpu` also: the source was read, but its change is not known (a lower value than before, or
- * no value at the read before). A system that is not Linux does not name the sources of `packets`, `cpu`,
+ * `packets`, `cpu` and `own` also: the source was read, but its change is not known (a lower value than before, or
+ * no value at the read before). A system that is not Linux does not name the sources of `packets`, `cpu`, `own`,
  * `sockets`, `igmp` and `tcp_settings` here: `reader_state` says `not_built` one time for the run.
  */
 not_seen?: Array<string>, };

@@ -75,3 +75,27 @@ pub struct LinkInterrupts {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub busiest_pct: Option<f64>,
 }
+
+/// What linkwatch itself used and waited for, in each line of 10 s: all threads of the process, since the read before,
+/// except `own_rss_kb`. The rule for an absent field is that of [`PacketCounters`].
+///
+/// `own_cpu_wait_us` and `own_forced_switches` are lower limits: what a thread had after the read before is lost when it
+/// ended before this read.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
+pub struct OwnCounters {
+    /// Milliseconds of CPU time, in steps of 10 (`utime` and `stime` of `/proc/self/stat`), ended threads included.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub own_cpu_ms: Option<u64>,
+    /// Microseconds in which a thread could run and waited for a CPU (the second number of `schedstat`), the sum of all
+    /// threads: with many of them it can be more than the time of the line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub own_cpu_wait_us: Option<u64>,
+    /// Times that the kernel took the CPU from a thread that wanted to go on (`nonvoluntary_ctxt_switches`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub own_forced_switches: Option<u64>,
+    /// Memory of the process in RAM now, in KiB (`VmRSS`). A level: it is in each line. Absent: not read, and its name is in
+    /// `not_seen`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub own_rss_kb: Option<u64>,
+}
