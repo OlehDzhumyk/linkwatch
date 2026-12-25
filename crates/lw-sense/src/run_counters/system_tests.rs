@@ -211,29 +211,3 @@ fn a_virtual_machine_is_yes_no_or_not_known_one_time_for_a_run() {
     }
     assert_eq!(read(&mut arm, 181), (None, false, None), "no fourth try");
 }
-
-/// The time of each new read on this host, the middle of 21 reads.
-/// `cargo test -p lw-sense time_of_each_new_read -- --ignored --nocapture`.
-#[test]
-#[ignore = "a measurement on a Linux host, not a check"]
-fn time_of_each_new_read() {
-    let root = Path::new("/");
-    let ifaces: Vec<String> = sys::names(&root.join("sys/class/net")).unwrap().into_iter().take(2).collect();
-    let middle_us = |read: &mut dyn FnMut()| {
-        let mut times: Vec<u128> = (0..21)
-            .map(|_| {
-                let start = std::time::Instant::now();
-                read();
-                start.elapsed().as_micros()
-            })
-            .collect();
-        times.sort_unstable();
-        times[10]
-    };
-    let mut system = system::SystemRead::new(".".into());
-    println!("cpu (10 s): {} us", middle_us(&mut || drop(CpuRead::read(root))));
-    println!("interrupts of {} paths (10 s): {} us", ifaces.len(), middle_us(&mut || drop(IrqRead::read(root, &ifaces))));
-    println!("own (10 s): {} us", middle_us(&mut || drop(OwnRead::read(root))));
-    println!("system (60 s): {} us", middle_us(&mut || drop(system.add(root, 0, &mut RunCounters::default()))));
-    println!("virtual machine (one time): {} us", middle_us(&mut || drop(system::virtual_machine(root))));
-}

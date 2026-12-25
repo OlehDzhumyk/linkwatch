@@ -295,12 +295,11 @@ async fn a_dropped_trace_request_is_in_the_session() {
     assert!(stored.iter().skip(1).all(Option::is_none), "{stored:?}");
 }
 
-/// The cost of the reads on this host with two paths, at their real pace for 10 minutes: the changes and the levels of
-/// 60 s are those of a run. `cargo test -p lw-run counters_cost -- --ignored --nocapture`.
+/// The cost of one hour of reads on this host with two paths, as stored lines.
+/// `cargo test -p lw-run counters_cost -- --ignored --nocapture`.
 #[test]
 #[ignore = "a measurement on a Linux host, not a check"]
 fn counters_cost() {
-    const READS: u64 = 60;
     // The CPU time of this thread in ns: the first field of its schedstat.
     let cpu_ns = || -> u64 {
         let text = std::fs::read_to_string("/proc/thread-self/schedstat").unwrap();
@@ -311,35 +310,22 @@ fn counters_cost() {
     names.sort();
     names.truncate(2);
     let mut read = with_watchdogs("/", ".", host_read("/", names.clone()));
-    read();
-    let bytes = |c: &RunCounters| serde_json::to_vec(c).unwrap().len();
-    let (mut all, mut of_0684, mut cpu, mut not_seen) = (0, 0, 0, Vec::new());
-    for seq in 0..READS {
-        std::thread::sleep(limits::EVERY);
-        let start = cpu_ns();
-        let (counters, _) = read();
-        cpu += cpu_ns() - start;
-        let mut old = RunCounters { cpu: None, own: None, system: None, virtual_machine: None, ..counters.clone() };
-        old.links.iter_mut().for_each(|l| l.interrupts = None);
-        old.not_seen.retain(|n| !n.starts_with("own_") && !n.starts_with("cpu_") && !n.starts_with("disk_") && !n.ends_with(":interrupts"));
+    let (mut last, _) = read();
+    let per_hour = 3600 / limits::EVERY.as_secs();
+    let (before, mut bytes) = (cpu_ns(), 0);
+    for seq in 0..per_hour {
+        (last, _) = read();
         let line = Envelope {
             v: SCHEMA_VERSION,
             run: "0123456789abcdef0123456789abcdef".into(),
             seq: 100_000 + seq,
             ts: chrono::Utc::now(),
             mono_ns: clock::mono_ns(),
-            rec: Record::Counters(counters.clone()),
+            rec: Record::Counters(last.clone()),
         };
-        all += serde_json::to_vec(&line).unwrap().len() + 1;
-        of_0684 += bytes(&counters) - bytes(&old);
-        not_seen = counters.not_seen;
+        bytes += serde_json::to_vec(&line).unwrap().len() + 1;
     }
-    let per_day = 86_400 / limits::EVERY.as_secs() / READS;
-    println!("{} interfaces; not seen in the last read: {not_seen:?}", names.len());
-    println!(
-        "cost: {:.2} ms CPU per read; {} bytes per day, {} of them of task 0684",
-        cpu as f64 / 1e6 / READS as f64,
-        all as u64 * per_day,
-        of_0684 as u64 * per_day
-    );
+    let cpu_ms = (cpu_ns() - before) as f64 / 1e6;
+    println!("interfaces {names:?}; not seen {:?}", last.not_seen);
+    println!("cost: {cpu_ms:.1} ms CPU per hour; {} bytes per day ({} bytes per line)", bytes * 24, bytes / per_hour as usize);
 }
