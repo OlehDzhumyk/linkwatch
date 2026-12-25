@@ -514,7 +514,9 @@ pub(super) fn bundled(event: serde_json::Value) -> serde_json::Value {
 /// Task 0677: the bundle has the new counters of the host, 0 also, and the names of the sources that were not read.
 #[test]
 fn a_counters_line_keeps_the_small_values_of_the_host() {
-    let host = serde_json::json!({"softnet_time_squeeze": 4, "cpu_full_stall_us": 0, "io_full_stall_us": 12, "memory_full_stall_us": 13});
+    let host = serde_json::json!({"softnet_time_squeeze": 4, "cpu_full_stall_us": 0, "io_full_stall_us": 12, "memory_full_stall_us": 13,
+        "icmp6_in_errors": 0, "udp6_in_errors": 22, "udp6_rcvbuf_errors": 23, "ip6_in_discards": 24, "ip6_out_discards": 25,
+        "ip6_out_no_routes": 26});
     let sources: Vec<&String> = host.as_object().unwrap().keys().collect();
     let line = |host: &serde_json::Value, not_seen: serde_json::Value| {
         bundled(serde_json::json!({"type": "counters", "host": host, "not_seen": not_seen}))

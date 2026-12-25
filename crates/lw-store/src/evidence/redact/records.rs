@@ -297,6 +297,12 @@ fn host_counters(h: &HostCounters) -> Value {
         icmp_in_errors,
         tcp_retrans,
         udp_rcvbuf_errors,
+        icmp6_in_errors,
+        udp6_in_errors,
+        udp6_rcvbuf_errors,
+        ip6_in_discards,
+        ip6_out_discards,
+        ip6_out_no_routes,
         softnet_dropped,
         oom_kills,
         swap_in,
@@ -324,6 +330,12 @@ fn host_counters(h: &HostCounters) -> Value {
         .put("icmp_in_errors", icmp_in_errors)
         .put("tcp_retrans", tcp_retrans)
         .put("udp_rcvbuf_errors", udp_rcvbuf_errors)
+        .put("icmp6_in_errors", icmp6_in_errors)
+        .put("udp6_in_errors", udp6_in_errors)
+        .put("udp6_rcvbuf_errors", udp6_rcvbuf_errors)
+        .put("ip6_in_discards", ip6_in_discards)
+        .put("ip6_out_discards", ip6_out_discards)
+        .put("ip6_out_no_routes", ip6_out_no_routes)
         .put("softnet_dropped", softnet_dropped)
         .put("oom_kills", oom_kills)
         .put("swap_in", swap_in)

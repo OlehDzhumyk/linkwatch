@@ -4,6 +4,15 @@ use std::path::Path;
 
 const S: u64 = 1_000_000_000;
 
+/// The counters of `/proc/net/snmp6` that are read, in the order of the file.
+const SNMP6: [&str; 6] = ["Ip6InDiscards", "Ip6OutDiscards", "Ip6OutNoRoutes", "Icmp6InErrors", "Udp6InErrors", "Udp6RcvbufErrors"];
+
+/// `/proc/net/snmp6` as the kernel writes it (`%-32s\t%lu`), with names that begin or end like others.
+fn snmp6(values: &[(&str, u64)]) -> String {
+    let others = [("Ip6InReceives", 991), ("Icmp6InErrorsX", 992), ("UdpLite6InErrors", 993), ("UdpLite6RcvbufErrors", 994)];
+    others.iter().chain(values).map(|(name, v)| format!("{name:<32}\t{v}\n")).collect()
+}
+
 /// A fake `/` with one interface `eth0` and every source of the host.
 struct Tree(PathBuf);
 
@@ -47,6 +56,7 @@ impl Tree {
                  Udp: InDatagrams RcvbufErrors\nUdp: 9 {n}\nUdpLite: InDatagrams RcvbufErrors\nUdpLite: 0 0\n"
             ),
         );
+        self.put("proc/net/snmp6", &snmp6(&SNMP6.map(|name| (name, n))));
         self.softnet(&softnet.iter().map(|(cpu, dropped)| (*cpu, *dropped, 17)).collect::<Vec<_>>());
         self.put("proc/vmstat", &format!("nr_free_pages 4\npswpin {n}\npswpout {n}\noom_kill {n}\n"));
         for name in ["cpu", "io", "memory"] {
@@ -100,6 +110,12 @@ fn host_change(d: Option<u64>, softnet: Option<u64>) -> HostCounters {
         icmp_in_errors: d,
         tcp_retrans: d,
         udp_rcvbuf_errors: d,
+        icmp6_in_errors: d,
+        udp6_in_errors: d,
+        udp6_rcvbuf_errors: d,
+        ip6_in_discards: d,
+        ip6_out_discards: d,
+        ip6_out_no_routes: d,
         softnet_dropped: softnet,
         softnet_time_squeeze: softnet.map(|_| 0),
         oom_kills: d,
@@ -215,6 +231,39 @@ fn psi_full_is_absent_without_its_line_and_0_only_when_the_kernel_says_0() {
     assert_eq!(read(21, "full avg10=x total=x\n", 7), (Some(0), None, missing()), "not a number");
 }
 
+/// Task 0677, F4: each field has its own counter; one that this kernel does not have, or no file at all, is
+/// "not read" and never 0.
+#[test]
+fn the_ipv6_errors_are_read_by_name_and_a_missing_counter_or_file_is_not_seen() {
+    const FIELDS: [&str; 6] =
+        ["icmp6_in_errors", "udp6_in_errors", "udp6_rcvbuf_errors", "ip6_in_discards", "ip6_out_discards", "ip6_out_no_routes"];
+    let t = Tree::new();
+    let mut c = t.collector();
+    let mut read = |file: Option<String>, secs: u64| {
+        match file {
+            Some(text) => t.put("proc/net/snmp6", &text),
+            None => t.remove("proc/net/snmp6"),
+        }
+        let RunCounters { host: h, not_seen, .. } = c.read(secs * S);
+        let got = [h.icmp6_in_errors, h.udp6_in_errors, h.udp6_rcvbuf_errors, h.ip6_in_discards, h.ip6_out_discards, h.ip6_out_no_routes];
+        (got, not_seen)
+    };
+    let all = |n: u64| SNMP6.map(|name| (name, n));
+    read(Some(snmp6(&all(100))), 1);
+    // In the order of the file: 1 to 6 more than before.
+    let grown: Vec<_> = SNMP6.into_iter().zip(101..).collect();
+    assert_eq!(read(Some(snmp6(&grown)), 2), ([4, 5, 6, 1, 2, 3].map(Some), vec![]));
+    assert_eq!(read(Some(snmp6(&grown)), 3), ([Some(0); 6], vec![]), "the kernel says that nothing changed");
+    assert_eq!(read(Some(snmp6(&all(100))), 4), ([None; 6], vec![]), "a lower value");
+    // This kernel has no `Udp6InErrors`.
+    let without: Vec<_> = all(100).into_iter().filter(|(name, _)| *name != "Udp6InErrors").collect();
+    let one = [Some(0), None, Some(0), Some(0), Some(0), Some(0)];
+    assert_eq!(read(Some(snmp6(&without)), 5), (one, vec!["udp6_in_errors".to_string()]));
+    // IPv6 is off since boot: there is no file.
+    assert_eq!(read(None, 6), ([None; 6], FIELDS.map(String::from).to_vec()));
+    assert_eq!(read(Some(snmp6(&all(100))), 7), ([None; 6], vec![]), "the first read of the file");
+}
+
 #[test]
 fn a_host_without_the_sources_lists_them_as_not_seen() {
     let t = Tree::new();
@@ -240,5 +289,5 @@ fn a_host_without_the_sources_lists_them_as_not_seen() {
     none.read(S);
     let no_linux = none.read(2 * S);
     assert_eq!(no_linux.host, HostCounters::default());
-    assert_eq!(no_linux.not_seen.len(), 15, "the interface and 14 host sources: {:?}", no_linux.not_seen);
+    assert_eq!(no_linux.not_seen.len(), 21, "the interface and 20 host sources: {:?}", no_linux.not_seen);
 }

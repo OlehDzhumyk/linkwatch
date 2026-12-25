@@ -410,7 +410,9 @@ fn a_guest_keeps_the_interface_names_the_source_codes_and_the_router_states() {
 /// Task 0677: the new counters are changes without a name or an address, so a guest gets them, 0 also.
 #[test]
 fn a_guest_keeps_the_small_values_of_the_host() {
-    let host = serde_json::json!({"softnet_time_squeeze": 4, "cpu_full_stall_us": 0, "io_full_stall_us": 12, "memory_full_stall_us": 13});
+    let host = serde_json::json!({"softnet_time_squeeze": 4, "cpu_full_stall_us": 0, "io_full_stall_us": 12, "memory_full_stall_us": 13,
+        "icmp6_in_errors": 0, "udp6_in_errors": 22, "udp6_rcvbuf_errors": 23, "ip6_in_discards": 24, "ip6_out_discards": 25,
+        "ip6_out_no_routes": 26});
     let sources: Vec<&String> = host.as_object().unwrap().keys().collect();
     let line = serde_json::json!({"host": host, "not_seen": sources});
     let e = Envelope { rec: Record::Counters(serde_json::from_value(line.clone()).unwrap()), ..env(EventKind::Unknown) };

@@ -20,6 +20,32 @@ tcp_retrans?: number,
  */
 udp_rcvbuf_errors?: number, 
 /**
+ * ICMPv6 messages that arrived damaged (`Icmp6InErrors` of `/proc/net/snmp6`, task 0677). For this and the next five
+ * counts, absent is: not read (IPv6 is not in this kernel, or it was turned off at boot), the first read, or a lower value.
+ */
+icmp6_in_errors?: number, 
+/**
+ * UDP datagrams over IPv6 that arrived and were not given to a program (`Udp6InErrors`). It includes
+ * `udp6_rcvbuf_errors`.
+ */
+udp6_in_errors?: number, 
+/**
+ * UDP datagrams over IPv6 dropped for a full socket buffer (`Udp6RcvbufErrors`).
+ */
+udp6_rcvbuf_errors?: number, 
+/**
+ * Good IPv6 packets that this host dropped on arrival, for example without memory (`Ip6InDiscards`).
+ */
+ip6_in_discards?: number, 
+/**
+ * Good IPv6 packets that this host dropped before it sent them (`Ip6OutDiscards`).
+ */
+ip6_out_discards?: number, 
+/**
+ * IPv6 packets that this host did not send, because it had no route (`Ip6OutNoRoutes`).
+ */
+ip6_out_no_routes?: number, 
+/**
  * Packets that the receive backlog of a CPU dropped (`softnet_stat`).
  */
 softnet_dropped?: number, oom_kills?: number, 

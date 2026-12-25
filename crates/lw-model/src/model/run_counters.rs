@@ -65,6 +65,26 @@ pub struct HostCounters {
     /// UDP datagrams dropped for a full socket buffer (`Udp: RcvbufErrors`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub udp_rcvbuf_errors: Option<u64>,
+    /// ICMPv6 messages that arrived damaged (`Icmp6InErrors` of `/proc/net/snmp6`, task 0677). For this and the next five
+    /// counts, absent is: not read (IPv6 is not in this kernel, or it was turned off at boot), the first read, or a lower value.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icmp6_in_errors: Option<u64>,
+    /// UDP datagrams over IPv6 that arrived and were not given to a program (`Udp6InErrors`). It includes
+    /// `udp6_rcvbuf_errors`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub udp6_in_errors: Option<u64>,
+    /// UDP datagrams over IPv6 dropped for a full socket buffer (`Udp6RcvbufErrors`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub udp6_rcvbuf_errors: Option<u64>,
+    /// Good IPv6 packets that this host dropped on arrival, for example without memory (`Ip6InDiscards`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ip6_in_discards: Option<u64>,
+    /// Good IPv6 packets that this host dropped before it sent them (`Ip6OutDiscards`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ip6_out_discards: Option<u64>,
+    /// IPv6 packets that this host did not send, because it had no route (`Ip6OutNoRoutes`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ip6_out_no_routes: Option<u64>,
     /// Packets that the receive backlog of a CPU dropped (`softnet_stat`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub softnet_dropped: Option<u64>,

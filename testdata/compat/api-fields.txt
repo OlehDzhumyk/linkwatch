@@ -394,9 +394,13 @@ HostCounters.cpu_full_stall_us
 HostCounters.cpu_khz
 HostCounters.cpu_max_khz
 HostCounters.cpu_stall_us
+HostCounters.icmp6_in_errors
 HostCounters.icmp_in_errors
 HostCounters.io_full_stall_us
 HostCounters.io_stall_us
+HostCounters.ip6_in_discards
+HostCounters.ip6_out_discards
+HostCounters.ip6_out_no_routes
 HostCounters.memory_full_stall_us
 HostCounters.memory_stall_us
 HostCounters.oom_kills
@@ -410,6 +414,8 @@ HostCounters.swap_in
 HostCounters.swap_out
 HostCounters.tcp_retrans
 HostCounters.tunnel_up
+HostCounters.udp6_in_errors
+HostCounters.udp6_rcvbuf_errors
 HostCounters.udp_rcvbuf_errors
 HostCounters.vpn_active
 HostRole

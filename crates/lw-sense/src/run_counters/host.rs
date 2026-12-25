@@ -1,4 +1,4 @@
-//! The host counters: `/proc/net/snmp`, `/proc/net/softnet_stat`, `/proc/vmstat`, `/proc/pressure`.
+//! The host counters: `/proc/net/snmp`, `/proc/net/snmp6`, `/proc/net/softnet_stat`, `/proc/vmstat`, `/proc/pressure`.
 
 use super::Psi;
 use super::sys::text;
@@ -17,6 +17,12 @@ pub(super) struct HostRead {
     pub(super) icmp_in_errors: Option<u64>,
     pub(super) tcp_retrans: Option<u64>,
     pub(super) udp_rcvbuf_errors: Option<u64>,
+    pub(super) icmp6_in_errors: Option<u64>,
+    pub(super) udp6_in_errors: Option<u64>,
+    pub(super) udp6_rcvbuf_errors: Option<u64>,
+    pub(super) ip6_in_discards: Option<u64>,
+    pub(super) ip6_out_discards: Option<u64>,
+    pub(super) ip6_out_no_routes: Option<u64>,
     /// `(cpu, value)`: 32-bit counters of the kernel.
     pub(super) softnet_dropped: Option<Vec<(u32, u32)>>,
     pub(super) softnet_time_squeeze: Option<Vec<(u32, u32)>>,
@@ -34,6 +40,7 @@ pub(super) struct HostRead {
 impl HostRead {
     pub(super) fn read(root: &Path) -> Self {
         let snmp = text(&root.join("proc/net/snmp")).unwrap_or_default();
+        let snmp6 = text(&root.join("proc/net/snmp6")).unwrap_or_default();
         let vmstat = text(&root.join("proc/vmstat")).unwrap_or_default();
         let softnet_stat = text(&root.join("proc/net/softnet_stat")).unwrap_or_default();
         let stall = |name: &str| Psi::read(&root.join("proc/pressure").join(name)).unwrap_or_default();
@@ -42,6 +49,12 @@ impl HostRead {
             icmp_in_errors: snmp_value(&snmp, "Icmp", "InErrors"),
             tcp_retrans: snmp_value(&snmp, "Tcp", "RetransSegs"),
             udp_rcvbuf_errors: snmp_value(&snmp, "Udp", "RcvbufErrors"),
+            icmp6_in_errors: snmp6_value(&snmp6, "Icmp6InErrors"),
+            udp6_in_errors: snmp6_value(&snmp6, "Udp6InErrors"),
+            udp6_rcvbuf_errors: snmp6_value(&snmp6, "Udp6RcvbufErrors"),
+            ip6_in_discards: snmp6_value(&snmp6, "Ip6InDiscards"),
+            ip6_out_discards: snmp6_value(&snmp6, "Ip6OutDiscards"),
+            ip6_out_no_routes: snmp6_value(&snmp6, "Ip6OutNoRoutes"),
             softnet_dropped: softnet(&softnet_stat, SOFTNET_DROPPED),
             softnet_time_squeeze: softnet(&softnet_stat, SOFTNET_TIME_SQUEEZE),
             oom_kills: vmstat_value(&vmstat, "oom_kill"),
@@ -63,6 +76,11 @@ fn snmp_value(text: &str, protocol: &str, field: &str) -> Option<u64> {
     let (names, values) = (lines.next()?, lines.next()?);
     let at = names.split_whitespace().position(|n| n == field)?;
     values.split_whitespace().nth(at)?.parse().ok()
+}
+
+/// A value of `/proc/net/snmp6`: one `name value` pair in a line, with padding between them.
+fn snmp6_value(text: &str, name: &str) -> Option<u64> {
+    text.lines().find_map(|l| l.strip_prefix(name)?.strip_prefix([' ', '\t'])?.trim().parse().ok())
 }
 
 fn vmstat_value(text: &str, name: &str) -> Option<u64> {
