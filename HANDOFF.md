@@ -18,7 +18,7 @@ Updated: 2026-12-25 by coordinator thread 13 (wave: 0700 merged, no CI yet)
 | Task | Branch | T3 thread | Next action |
 |------|--------|-----------|-------------|
 | 0668 who refused, late answers | `t3/task-0668` | round 2 at the worker (f1-f4 of r1) | read "Round 2" of `report-0668.md`, review r2, merge `--no-ci` |
-| 0853 tests and texts of the service file | `t3/task-0853` | "0853 service file tests" | read `.git/handover/report-0853.md`, review, merge |
+| 0853 tests and texts of the service file | `t3/task-0853` | "Review 0853 r1" | read `.git/handover/review-0853-r1.md`, merge `--no-ci` |
 | Analysis concept (owner 2026-12-25) | – | – | order: audit, clean-up, then Fable 5.2 (`high`); it does not see the audit. Draft: `.git/briefs/analysis-concept.md` |
 | 0600 analyzer reads the new signals (paused at 6c438ec1) | `t3/task-0600-1` | "0600" | after the collectors; review r2 has open musts. Plan: `.git/handover/report-0654.md` |
 | Trial of `ak ui` (`docs/ui/`) | `trial/ak-ui-docs` | – | not pushed; keep. Result: `.git/handover/ak-ui-trial-2026-12-25.md`; merge is allowed: 0855 |
