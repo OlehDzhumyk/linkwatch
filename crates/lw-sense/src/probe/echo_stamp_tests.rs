@@ -8,6 +8,7 @@ use nix::sys::socket::{TimestampingFlag, setsockopt, sockopt};
 use socket2::{Domain, Type};
 use std::future::Future;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
+use tokio::io::Interest;
 
 const V4: IpAddr = IpAddr::V4(Ipv4Addr::LOCALHOST);
 const V6: IpAddr = IpAddr::V6(Ipv6Addr::LOCALHOST);
@@ -276,6 +277,22 @@ async fn an_answer_after_the_time_limit_is_a_late_one() {
         };
         let rtt = tokio::join!(waiting.answer(Duration::from_secs(3)), answer).0.expect("a late answer");
         assert!(rtt >= 30.0 + SEEN_MS, "{ip}: {rtt} ms");
+    }
+}
+
+/// Review f4: an ICMP error in the late wait is no answer and does not end the wait. The error is one of the kernel: a
+/// packet to the port of a peer that is gone. The peer then comes back and answers.
+#[tokio::test]
+async fn an_icmp_error_does_not_end_the_late_wait() {
+    for ip in [V4, V6] {
+        let (peer, to, waiting) = unanswered(ip).await;
+        let at = peer.local_addr().unwrap();
+        drop(peer);
+        waiting.sock.send(PING).await.unwrap();
+        let error = waiting.sock.ready(Interest::ERROR).await.unwrap();
+        assert!(error.is_error(), "{ip}: the refusal is here before the answer");
+        at_once(UdpSocket::bind(at).await.unwrap(), to).await;
+        assert!(waiting.answer(Duration::from_secs(3)).await.is_some(), "{ip}");
     }
 }
 
