@@ -17,14 +17,15 @@ Specification: [docs/design/collection-inventory.md](../docs/design/collection-i
 ## Done when
 
 - [ ] V10 to V14: the named counters of `/proc/net/snmp` and `/proc/net/netstat`. The first file is read one time for all readers.
-- [ ] V15 and V16: sockets and the connection table, each 60 s. V18: the TCP settings, one time per run. V19: packets sent, multicast, groups as a count.
+  Open: the ICMP type "parameter problem", received and sent (V11). The spelling check refuses its two kernel names; two lines in `_typos.toml` need a yes of the owner. The rest is done.
+- [x] V15 and V16: sockets and the connection table, each 60 s. V18: the TCP settings, one time per run. V19: packets sent, multicast, groups as a count.
 - V17 moved to 0844 (own task: it is the only item in the probe files).
-- [ ] No group address and no address of a connection is in the record.
-- [ ] Each value has three states: value, missing, not read (`reader_state` of 0667). A 0 or an unchanged counter is left out; the first record of a run has it.
+- [x] No group address and no address of a connection is in the record.
+- [x] Each value has three states: value, missing, not read (`reader_state` of 0667). A 0 or an unchanged counter is left out; the first record of a run has it.
 - [ ] Each reader works inside the systemd unit (section 3.0 of the inventory), or gives `reader_state` with the reason.
-- [ ] Collect only: no finding, no verdict, no web UI work. No golden file changes.
+- [x] Collect only: no finding, no verdict, no web UI work. No golden file changes.
 - [ ] The brief has the context list of `docs/process/coordinator.md`.
-- [ ] A guest sees no new address, name or raw total (test).
+- [x] A guest sees no new address, name or raw total (test).
 
 ## How to check
 

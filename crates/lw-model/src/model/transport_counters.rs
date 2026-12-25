@@ -59,8 +59,8 @@ pub struct IpCounters {
     pub ip_in_bcast_pkts: Option<u64>,
 }
 
-/// ICMP error messages of each type (`Icmp` of `/proc/net/snmp`). `out`: this host sent them. Absent: see
-/// [`PacketCounters`].
+/// ICMP error messages by type (`Icmp` of `/proc/net/snmp`). `out`: this host sent them. The type "parameter problem"
+/// is not read. Absent: see [`PacketCounters`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct IcmpCounters {
