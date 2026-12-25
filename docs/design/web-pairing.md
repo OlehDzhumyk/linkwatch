@@ -139,8 +139,10 @@ counts only while that key is in the list (home-mode.md §4).
   opens the UI within 2 s.` exit 0. 404 → `No waiting sign-in with code k7mq-2xfp. Codes live 5
   minutes: reload the sign-in page for a new code.` exit 1. 409 → `Code k7mq-2xfp is already
   approved.` exit 1. Nothing listens → `The linkwatch service does not answer on 127.0.0.1:8080. ...`
-  exit 1: the text names both causes (the service is stopped; its port was busy at its start) and the
-  step for each. It is one text for all `web` commands (`src/cli/web_down.rs`, task 0830). No token (open UI) or bad token file → the 0440
+  exit 1: the text names the possible causes (the service is stopped; it could not take its port), the
+  step for each and the journal line with the real cause. It is one text for all `web` commands
+  (`src/cli/web_down.rs`, tasks 0830, 0849). The service closes the connection after the request with the
+  token → the text says that a change can be done already (task 0849). No token (open UI) or bad token file → the 0440
   messages, exit 1, no request sent. Port held by another program → 0440 "port busy" text.
 
 ## 7. Routes (step 2)

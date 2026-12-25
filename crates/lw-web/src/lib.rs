@@ -318,9 +318,13 @@ pub async fn serve(
     serve_on(bind(listen).await?, live, data_dir, site, token, control, shutdown).await
 }
 
-/// The listener of the web server. An error names the address.
-pub async fn bind(listen: SocketAddr) -> anyhow::Result<TcpListener> {
-    TcpListener::bind(listen).await.map_err(|e| anyhow::anyhow!("web: cannot listen on {listen}: {e}"))
+/// The listener of the web server. An error keeps its kind and names the port; the address goes to
+/// DEBUG only, as in [`log_access`].
+pub async fn bind(listen: SocketAddr) -> std::io::Result<TcpListener> {
+    TcpListener::bind(listen).await.map_err(|e| {
+        tracing::debug!(%listen, "web: cannot listen on this address");
+        std::io::Error::new(e.kind(), format!("cannot listen on port {}: {e}", listen.port()))
+    })
 }
 
 #[cfg(test)]

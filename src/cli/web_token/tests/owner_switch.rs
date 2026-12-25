@@ -54,7 +54,8 @@ fn when_the_ui_does_not_answer_the_command_says_why_and_shows_no_address() {
     // Nothing listens: the text of the other `web` commands (task 0830).
     let down = crate::cli::web_down::not_listening("192.0.2.10:8080".parse().unwrap());
     type Answers = fn(SocketAddr) -> UiAnswer;
-    let rows: [(Answers, &str); 2] = [(other, "port busy, change [web] listen"), (nothing, &down)];
+    let busy = crate::cli::web_down::other_program("192.0.2.10:8080".parse().unwrap());
+    let rows: [(Answers, &str); 2] = [(other, &busy), (nothing, &down)];
     for (answer, want) in rows {
         let mut c = case();
         write_old(&c);

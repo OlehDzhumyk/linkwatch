@@ -1,6 +1,6 @@
 use super::*;
 use crate::cli::test_log::Log;
-use crate::cli::wire::web_frontend_on;
+use crate::cli::wire::{web_frontend_on, web_frontend_with};
 use lw_check::readiness::ReadyItem;
 use lw_config::IfaceConfig;
 use lw_model::{EventKind, IfaceRole, Record};
@@ -116,6 +116,37 @@ async fn a_no_go_start_check_never_stops_the_run() {
     let held = log.holds("start check: NO-GO; top action: set the ping_group_range sysctl", PATIENCE).await;
     assert!(held, "the log never got the line: {}", log.text());
     assert!(!monitor.is_finished(), "the monitor ended");
+    monitor.abort();
+}
+
+/// Review 0846 r2 f1: a UI that gets its port late starts no second check. That check could see an
+/// outage of this moment and mark the healthy run as NO-GO. The run is wired as in `main.rs`.
+#[tokio::test]
+async fn a_late_start_of_the_ui_leaves_one_start_check() {
+    let log = Log::default();
+    let _capture = log.capture();
+    let taken = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let listen = taken.local_addr().unwrap();
+    let data = tempfile::tempdir().unwrap();
+    let mut cfg = loopback_config(data.path());
+    cfg.web.listen = Some(listen);
+    let (check, calls) = fake(vec![Vec::new, || vec![icmp_fail()]]);
+    let runner = Runner::new(&cfg, check, PATIENCE);
+    runner.start();
+    wait_for(&runner, StartCheckPhase::Done).await;
+    // From here on each new check changes the state at once, before its thread starts.
+    let state = runner.state.subscribe();
+
+    let web = web_frontend_with(&cfg, Some(runner.feed()));
+    let opts = RunOpts { readiness: Some(runner.readiness()), new_check: Some(runner.new_check()), ..RunOpts::default() };
+    let monitor = tokio::spawn(lw_run::run(cfg.clone(), opts, Some(web)));
+    assert!(log.holds("web UI not available", PATIENCE).await, "the port was not busy: {}", log.text());
+    drop(taken);
+    assert!(log.holds("web: UI on port ", PATIENCE).await, "no web server: {}", log.text());
+    let card = status(listen).await["first_run"].clone();
+    assert_eq!(card["check"]["level"], "go", "{card}");
+    assert!(!state.has_changed().unwrap(), "a second start check: {:?}", state.borrow());
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
     monitor.abort();
 }
 

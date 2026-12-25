@@ -152,6 +152,8 @@ workspace = true
 # of the whole workspace.
 lw-web = { workspace = true, features = ["ts"] }
 tempfile = { workspace = true }
+# The paused clock of the web port tests: without it, `-p linkwatch` alone does not compile them.
+tokio = { workspace = true, features = ["test-util"] }
 
 [profile.release]
 lto = "thin"

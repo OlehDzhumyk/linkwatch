@@ -20,6 +20,10 @@ fn go(web: &lw_config::Web, code: Option<&str>, host: &Host) -> (bool, String, S
     (ok, out, err)
 }
 
+/// The service can have stopped its tries: the text says how to see that, and promises nothing.
+const TRIES: &str = "the service tries the port again, at most 60 s apart, unless its journal line \"web UI not available\" says that it \
+                     does not try again";
+
 const APPROVED: &str =
     r#"{"code":"k7mq-2xfp","ip":"192.0.2.30","user_agent":"Firefox on Android","kind":"full","name":"firefox-android-k7mq"}"#;
 
@@ -69,7 +73,7 @@ fn unknown_and_used_codes_fail_with_their_reason() {
     assert!(err.contains("Code k7mq-2xfp is already approved."), "{err}");
 }
 
-/// Task 0830: nothing listens. Each command says the same: both causes, each with its step.
+/// Task 0830: nothing listens. Each command says the same: the causes, each with its step.
 #[test]
 fn every_command_says_the_same_when_nothing_listens() {
     use crate::cli::web_token::Io;
@@ -85,7 +89,7 @@ fn every_command_says_the_same_when_nothing_listens() {
     ];
     let (_reserved, addr) = port_without_listener();
     let want = format!("{}\n", not_listening(addr));
-    assert!(want.contains("sudo systemctl start linkwatch") && want.contains("busy when it started"), "{want}");
+    assert!(want.contains("If the service is stopped") && want.contains("possibly could not take the port"), "{want}");
     for (name, command) in rows {
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let ok = command(&web(addr), &host(good), &mut out, &mut err);
@@ -105,6 +109,66 @@ fn a_listener_that_is_slow_is_not_called_stopped() {
     let (mut s, _) = l.accept().unwrap();
     let question = read_request(&mut s);
     assert!(question.starts_with("GET /signin.css ") && !question.contains(TOKEN), "{question}");
+}
+
+/// Task 0849 f6: the kernel holds the port of the service, but its queue is full, so the connect gets no
+/// answer. That is slow too, not stopped.
+#[tokio::test]
+async fn a_connect_that_is_slow_is_not_called_stopped() {
+    let (socket, addr) = port_without_listener();
+    let _listener = socket.listen(0).unwrap(); // nobody accepts
+    let mut queue = Vec::new();
+    while let Ok(s) = TcpStream::connect_timeout(&addr, std::time::Duration::from_millis(300)) {
+        queue.push(s);
+        assert!(queue.len() < 16, "the queue of the listener has no end");
+    }
+    let (ok, _, err) = go(&web(addr), Some("k7mq-2xfp"), &host(good));
+    assert!(!ok);
+    assert!(err.contains("did not answer in 1 s") && err.contains("Nothing was sent or changed"), "{err}");
+}
+
+/// Task 0849 f1: the service took the request with the token and closed the connection with no answer.
+#[test]
+fn a_service_that_closes_after_the_request_can_have_done_the_change() {
+    let (addr, req) = service(String::new());
+    let (ok, _, err) = go(&web(addr), Some("k7mq-2xfp"), &host(good));
+    assert!(!ok);
+    assert!(req.join().unwrap().contains(TOKEN), "the request did not go out");
+    assert!(err.contains("closed the connection") && err.contains("can be done already") && err.contains("web devices"), "{err}");
+    assert!(!err.contains("port") && !err.contains("busy") && !err.contains("systemctl"), "{err}");
+}
+
+/// Task 0849 f1, review 0846 r1 f5: the connection breaks between the last check and the request, so the
+/// write fails. A part can be out, so the text is the same as after a request with no answer.
+#[test]
+fn a_write_that_fails_can_have_done_the_change() {
+    let l = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = l.local_addr().unwrap();
+    let (break_it, breaks) = std::sync::mpsc::channel::<()>();
+    let (broken, is_broken) = std::sync::mpsc::channel::<()>();
+    let service = std::thread::spawn(move || {
+        let (mut s, _) = l.accept().unwrap();
+        // One byte only: a close with bytes that nobody read resets the connection.
+        std::io::Read::read_exact(&mut s, &mut [0]).unwrap();
+        s.write_all(linkwatch_style().as_bytes()).unwrap();
+        breaks.recv().unwrap();
+        drop(s);
+        broken.send(()).unwrap();
+    });
+    let asked = std::cell::Cell::new(0);
+    let sockets = move || {
+        let now = Sockets::read();
+        asked.set(asked.get() + 1);
+        if asked.get() == 2 {
+            break_it.send(()).unwrap(); // the last check has its table: the request is next
+            is_broken.recv().unwrap();
+        }
+        now
+    };
+    let (ok, _, err) = go(&web(addr), Some("k7mq-2xfp"), &Host { sockets: Box::new(sockets), ..host(good) });
+    service.join().unwrap();
+    assert!(!ok);
+    assert!(err.contains("closed the connection") && err.contains("can be done already"), "{err}");
 }
 
 /// No token, a bad file or a bad code: nothing is sent.
@@ -150,7 +214,10 @@ fn another_program_on_the_port_is_named_and_gets_no_token() {
     let (addr, h) = serve(vec!["HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello".to_string()]);
     let (ok, _, err) = go(&web(addr), Some("k7mq-2xfp"), &host(good));
     assert!(!ok);
-    assert!(err.contains("port busy"), "{err}");
+    // The service tries a free port itself, but it can have stopped that; only the change of the config needs a restart.
+    let (stop, change) = err.split_once("Or change [web] listen").expect("two ways");
+    assert!(stop.contains("port busy") && stop.contains(TRIES) && !stop.contains("takes the port") && !stop.contains("restart"), "{err}");
+    assert!(change.contains("restart the service"), "{err}");
     let (l, reqs) = h.join().unwrap();
     assert!(reqs[0].starts_with("GET /signin.css HTTP/1.0\r\n") && !reqs[0].contains(TOKEN), "{}", reqs[0]);
     assert_eq!(reqs[1], "", "a second request was sent on the connection");
@@ -249,7 +316,7 @@ fn a_listener_of_another_user_gets_no_connection() {
     let (ok, _, err) = go(&web(l.local_addr().unwrap()), Some("k7mq-2xfp"), &h);
     assert!(!ok);
     assert!(err.contains("the web token was not sent") && err.contains(&format!("holds port {port}")), "{err}");
-    assert!(err.contains("sudo ss -ltnp") && err.contains("sudo systemctl restart linkwatch"), "{err}");
+    assert!(err.contains("sudo ss -ltnp") && err.contains(TRIES) && !err.contains("takes the port") && !err.contains("restart"), "{err}");
     // The process id decides, not the name; no advice to give the directory to the shown user.
     assert!(err.contains("systemctl show -p MainPID,User linkwatch"), "{err}");
     assert!(!err.contains("if it is linkwatch") && !err.contains("wrong owner") && !err.contains("chown"), "{err}");

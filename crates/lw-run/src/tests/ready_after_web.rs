@@ -104,6 +104,22 @@ async fn ready_comes_at_the_limit_when_the_web_server_hangs() {
     m.stop().await;
 }
 
+/// Task 0849 f5: the stop and the end of the start come in one poll of the run. The stop wins.
+#[tokio::test]
+async fn a_stop_wins_over_the_end_of_the_start() {
+    let _desk = crate::desk_lock::own_desk().await;
+    LIMIT.set(NEVER);
+    let (surface, starting) = slow_surface();
+    let mut m = start(Some(surface));
+    let starting = starting.await.unwrap();
+    next_sample(&mut m.feed).await;
+    // One thread and no await between the two: the run sees both together.
+    m.stop.try_send("test").unwrap();
+    drop(starting);
+    tokio::time::timeout(PATIENCE, m.run).await.expect("the run does not stop").unwrap().unwrap();
+    assert_eq!(told_now(), [State::Stopping]);
+}
+
 /// A stop ends the wait at once and nothing says "ready" after it. A session switch only moves the
 /// wait to the next session.
 #[tokio::test]

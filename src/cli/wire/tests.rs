@@ -4,6 +4,7 @@ use super::{guests_store, home_store, read_guests, web_frontend};
 use crate::cli::test_log::Log;
 use lw_config::{Config, IfaceConfig};
 use lw_model::{IfaceRole, Record};
+use lw_run::control::{ControlHandle, SessionRequest};
 use lw_run::{Frontend, RunOpts, StartFrontend};
 use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
@@ -66,6 +67,18 @@ async fn next_sample(feed: &mut broadcast::Receiver<Arc<lw_model::Envelope>>) {
     tokio::time::timeout(PATIENCE, sample).await.expect("the monitor records no sample");
 }
 
+/// The real frontend of `cfg`, and what the monitor gives it: the live feed and the control.
+type Watched = (broadcast::Receiver<Arc<lw_model::Envelope>>, ControlHandle);
+fn watched(cfg: &Config) -> (StartFrontend, oneshot::Receiver<Watched>) {
+    let web = web_frontend(cfg);
+    let (tx, rx) = oneshot::channel();
+    let frontend: StartFrontend = Box::new(move |f: Frontend| {
+        let _ = tx.send((f.live.feed.subscribe(), f.control.clone()));
+        web(f)
+    });
+    (frontend, rx)
+}
+
 // One thread (the default of `tokio::test`): every task logs into the capture of this thread.
 #[tokio::test]
 async fn fs_e03_a_taken_web_port_is_logged_once_and_the_monitor_runs_on() {
@@ -76,38 +89,29 @@ async fn fs_e03_a_taken_web_port_is_logged_once_and_the_monitor_runs_on() {
     let mut cfg = loopback_config(&data.0);
     cfg.web.listen = Some(taken.local_addr().unwrap());
 
-    // The real frontend, watched: the live feed, and the moment its task ends.
-    let web = web_frontend(&cfg);
-    let (feed_tx, feed_rx) = oneshot::channel();
-    let (ended_tx, ended_rx) = oneshot::channel();
-    let frontend: StartFrontend = Box::new(move |f: Frontend| {
-        let _ = feed_tx.send(f.live.feed.subscribe());
-        let task = web(f);
-        tokio::spawn(async move {
-            task.await.unwrap();
-            let _ = ended_tx.send(());
-        })
-    });
+    let (frontend, watched) = watched(&cfg);
     let monitor = tokio::spawn(lw_run::run(cfg.clone(), RunOpts::default(), Some(frontend)));
-    let feed = feed_rx.await.unwrap();
-    tokio::time::timeout(PATIENCE, ended_rx).await.expect("the web frontend did not give up").unwrap();
+    let (feed, _) = watched.await.unwrap();
+    assert!(log.holds("web UI not available", PATIENCE).await, "no line: {}", log.text());
 
-    // Two measurements after the web gave up: the monitor goes on.
+    // Four measurements (more than the first pause of the tries): the monitor goes on.
     let mut feed = feed.resubscribe();
-    next_sample(&mut feed).await;
-    next_sample(&mut feed).await;
+    for _ in 0..4 {
+        next_sample(&mut feed).await;
+    }
     assert!(!monitor.is_finished(), "the monitor ended");
 
     let errors = log.lines_with("web UI not available");
     assert_eq!(errors.len(), 1, "{errors:?}");
-    assert!(errors[0].contains(&format!("cannot listen on {}", taken.local_addr().unwrap())), "{errors:?}");
+    assert!(errors[0].contains(&format!("cannot listen on port {}:", taken.local_addr().unwrap().port())), "{errors:?}");
     monitor.abort();
 }
 
-/// Task 0830: the start of the web server is over when it listens or gave up, not before. One thread:
-/// the wait ends only after the server task did its step, so its log line is there.
+/// Task 0830: the start of the web server is over when it listens or its first try failed. Task 0849 f2:
+/// it is over then, and not at the limit of the wait. `wire/port/tests.rs` has "not before the first try".
+/// A stop ends the server, and the tries for a busy port too (task 0846).
 #[tokio::test]
-async fn the_start_is_over_when_the_web_server_listens_or_gave_up() {
+async fn the_start_is_over_when_the_web_server_listens_or_its_port_is_busy() {
     let taken = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     for (listen, line) in [("127.0.0.1:0".parse().unwrap(), "web: UI on port "), (taken.local_addr().unwrap(), "web UI not available")] {
         let log = Log::default();
@@ -122,18 +126,17 @@ async fn the_start_is_over_when_the_web_server_listens_or_gave_up() {
             web_frontend(&cfg)(Frontend { live: Default::default(), data_dir: data.0.clone(), site: None, control, stop, starting });
         start.over().await;
         assert_eq!(log.lines_with(line).len(), 1, "{line}: {}", log.text());
-        let _ = stop_tx.send(true);
-        server.abort();
+        assert!(!log.text().contains("127.0.0.1"), "the journal has the listen address: {}", log.text());
+        assert!(log.lines_with("did not start within").is_empty(), "the start ends only at the limit: {}", log.text());
+        stop_tx.send(true).unwrap();
+        tokio::time::timeout(PATIENCE, server).await.expect("a stop does not end the web server").unwrap();
     }
 }
 
-/// Task 0830: the service takes the port of the config itself, as in real use (the other tests hold it),
-/// and a port that was busy at the start stays without a server also when it is free again. A command
-/// then names this cause, and the monitor measures.
+/// Task 0830: the service takes the port of the config itself, as in real use (the other tests hold it).
 #[cfg(target_os = "linux")]
 #[tokio::test]
-async fn the_service_takes_its_port_or_a_command_says_that_it_was_busy() {
-    use crate::cli::{web_approve, web_down, web_open};
+async fn the_service_takes_its_port() {
     let log = Log::default();
     let _capture = log.capture();
     let data = DataDir::new("own-port");
@@ -146,27 +149,51 @@ async fn the_service_takes_its_port_or_a_command_says_that_it_was_busy() {
     let port = line.split("web: UI on port ").nth(1).unwrap().split(' ').next().unwrap().parse().unwrap();
     web_server_answers((Ipv4Addr::LOCALHOST, port).into()).await;
     monitor.abort();
-    let _ = monitor.await;
+}
 
+/// Task 0846: the port is busy at the start and free later. The monitor measures and takes a session
+/// switch in between; then the UI and the commands work without a restart.
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn a_port_that_is_free_later_gets_the_ui_without_a_restart() {
+    use crate::cli::{web_approve, web_down, web_open};
+    let log = Log::default();
+    let _capture = log.capture();
     // The socket holds the port but never listens: busy for the service, silent for the command.
-    let (_other, addr) = web_approve::test_util::port_without_listener();
-    let data = DataDir::new("was-busy");
-    cfg.data_dir = data.0.clone();
+    let (other, addr) = web_approve::test_util::port_without_listener();
+    let data = web_approve::test_util::memory_dir();
+    let mut cfg = loopback_config(data.path());
+    cfg.web.token = Some("config-token-0123456789".into());
     cfg.web.listen = Some(addr);
-    let (feed_tx, feed_rx) = oneshot::channel();
-    let web = web_frontend(&cfg);
-    let frontend: StartFrontend = Box::new(move |f: Frontend| {
-        let _ = feed_tx.send(f.live.feed.subscribe());
-        web(f)
-    });
+    let open = || {
+        let (web, dir) = (cfg.web.clone(), data.path().to_path_buf());
+        tokio::task::spawn_blocking(move || {
+            let (mut out, mut err) = (Vec::new(), Vec::new());
+            let ok = web_open::run(&web, &web_approve::Host::real(&dir), &mut out, &mut err);
+            (ok, String::from_utf8(out).unwrap(), String::from_utf8(err).unwrap())
+        })
+    };
+    let (frontend, watched) = watched(&cfg);
     let monitor = tokio::spawn(lw_run::run(cfg.clone(), RunOpts::default(), Some(frontend)));
-    let mut feed = feed_rx.await.unwrap();
+    let (mut feed, control) = watched.await.unwrap();
     assert!(log.holds("web UI not available", PATIENCE).await, "the port was not busy: {}", log.text());
-    let (mut out, mut err) = (Vec::new(), Vec::new());
-    let ok = web_open::run(&cfg.web, &web_approve::Host::real(&data.0), &mut out, &mut err);
+    let (ok, _, err) = open().await.unwrap();
     assert!(!ok);
-    assert_eq!(String::from_utf8(err).unwrap(), format!("{}\n", web_down::not_listening(addr)));
+    assert_eq!(err, format!("{}\n", web_down::not_listening(addr)));
     next_sample(&mut feed).await;
+    let switch = control.start_session(SessionRequest { point: Some("Desk".into()), ..Default::default() });
+    tokio::time::timeout(PATIENCE, switch).await.expect("the switch waits for the port").unwrap();
+    next_sample(&mut feed.resubscribe()).await;
+
+    drop(other);
+    assert!(log.holds("web: UI on port ", PATIENCE).await, "the service does not take the free port: {}", log.text());
+    web_server_answers(addr).await;
+    let (ok, out, err) = open().await.unwrap();
+    assert!(ok && out.contains("/open?code="), "{err}");
+    for line in ["web UI not available", "web: UI on port "] {
+        assert_eq!(log.lines_with(line).len(), 1, "{line}: {}", log.text());
+    }
+    assert!(!monitor.is_finished(), "the monitor ended");
     monitor.abort();
 }
 
