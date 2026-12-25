@@ -11,8 +11,6 @@ use lw_store::session_id::WHICH_DATA_DIR;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-/// The config file of the packaged unit (`deploy/linkwatch.service`), when `--config` is not given.
-pub(crate) const DEFAULT_CONFIG: &str = "/etc/linkwatch/linkwatch.toml";
 /// The refusal where the command cannot keep the owner and the rights of the config file (not Unix).
 const NO_OWNER_LINE: &str = "this OS cannot keep the owner and the rights of the config file, so level basic and level diagnose change nothing here; edit [evidence] level by hand";
 const SUDO_LINE: &str = "run with sudo: the config file and the unit drop-in belong to root";
@@ -40,29 +38,17 @@ pub(crate) struct Opts {
     pub(crate) off: bool,
 }
 
-/// The command on this host; `Ok(false)` is exit code 1.
-pub(crate) fn main(cfg: &Config, config: Option<&Path>, o: &Opts) -> anyhow::Result<bool> {
-    let (cfg, config) = resolve(cfg, config, Path::new(DEFAULT_CONFIG))?;
-    let host = Host { root: lw_check::web_access::is_root(), config, dropin: PathBuf::from(DROPIN_PATH), now: chrono::Utc::now() };
+/// The command on this host; `Ok(false)` is exit code 1. `cfg` comes from `file` when it exists
+/// (`service_config`), so the read, the write and `data_dir` agree (review r1 f1).
+pub(crate) fn main(cfg: &Config, file: &Path, o: &Opts) -> anyhow::Result<bool> {
+    let host = Host {
+        root: lw_check::web_access::is_root(),
+        config: file.to_path_buf(),
+        dropin: PathBuf::from(DROPIN_PATH),
+        now: chrono::Utc::now(),
+    };
     let (stdout, stderr) = (std::io::stdout(), std::io::stderr());
-    Ok(run(&cfg, &host, o, &mut stdout.lock(), &mut stderr.lock()))
-}
-
-/// The config of the command and the file it edits. Without `--config` both come from `default`
-/// when it exists (review r1 f1), so the read, the write and `data_dir` agree. A `data_dir` other
-/// than the built-in one came from `--data-dir` and wins.
-pub(crate) fn resolve(cfg: &Config, config: Option<&Path>, default: &Path) -> anyhow::Result<(Config, PathBuf)> {
-    if let Some(p) = config {
-        return Ok((cfg.clone(), p.to_path_buf()));
-    }
-    if !default.exists() {
-        return Ok((cfg.clone(), default.to_path_buf()));
-    }
-    let mut file = Config::load(Some(default))?;
-    if cfg.data_dir != Config::default().data_dir {
-        file.data_dir.clone_from(&cfg.data_dir);
-    }
-    Ok((file, default.to_path_buf()))
+    Ok(run(cfg, &host, o, &mut stdout.lock(), &mut stderr.lock()))
 }
 
 fn say(w: &mut dyn Write, line: &str) {
@@ -266,22 +252,21 @@ mod tests {
     /// `level` shows the level just set and `deep` goes to the `data_dir` of that file.
     #[test]
     fn without_config_the_command_reads_the_packaged_file_it_writes() {
+        use crate::cli::service_config::{Given, Need, Service, find, open};
         let dir = tempfile::tempdir().unwrap();
         let h = host(dir.path(), true);
         let other = dir.path().join("other");
         std::fs::create_dir(&other).unwrap();
         std::fs::write(&h.config, format!("data_dir = {:?}\n", other.display().to_string())).unwrap();
         assert!(go(&Config::default(), &h, Some(LevelArg::Diagnose), 48, false).0);
-        let (cfg, path) = resolve(&Config::default(), None, &h.config).unwrap();
-        assert_eq!(path, h.config);
+        let given = Given { config: None, data_dir: None };
+        let source = find(&given, &Service { path: &h.config, open }, &Need::Settings).unwrap();
+        assert_eq!(source.file(), h.config);
+        let cfg = source.load(&given).unwrap();
         let (ok, out, _) = go(&cfg, &h, None, 48, false);
         assert!(ok && out.contains("configured: diagnose"), "{out}");
         assert!(go(&cfg, &h, Some(LevelArg::Deep), 2, false).0);
         assert!(level_task::read_runtime(&other).is_some(), "deep goes to the data_dir of the file");
-        let flag = Config { data_dir: dir.path().join("flag"), ..Config::default() };
-        assert_eq!(resolve(&flag, None, &h.config).unwrap().0.data_dir, dir.path().join("flag"), "--data-dir wins");
-        let missing = dir.path().join("none.toml");
-        assert_eq!(resolve(&Config::default(), None, &missing).unwrap().0.evidence.level, EvidenceLevel::Basic);
     }
 
     const KEY: &str = "[evidence]\nlevel = \"diagnose\"";

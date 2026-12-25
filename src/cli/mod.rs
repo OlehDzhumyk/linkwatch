@@ -4,6 +4,7 @@
 pub(crate) mod alert_test;
 pub(crate) mod calibrate;
 pub(crate) mod reports;
+pub(crate) mod service_config;
 pub(crate) mod start_check;
 #[cfg(test)]
 pub(crate) mod test_log;
