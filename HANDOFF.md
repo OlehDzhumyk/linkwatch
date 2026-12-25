@@ -20,13 +20,13 @@ Updated: 2026-12-25 by coordinator thread 12 (at the context warning)
 | 0685 Wi-Fi frames and airtime | `t3/task-0685` | "0685" | review r3 runs; merge with `--not-done-moved 0847` |
 | 0758 each command reads the service file | `t3/task-0758` | "0758" | worker runs |
 | 0687 router over UPnP | `t3/task-0687` | "0687" | worker does round 2 (message: `.git/handover/msg-0687-r2.md`). Store the r1 record only with the merge |
-| 0846 with 0849: busy web port, texts | `t3/task-0846` | "0846" | review r1 runs |
+| 0846 with 0849: busy web port, texts | `t3/task-0846` | "0846" | review r1: merge, but f1-f7 first. When a slot is free send `.git/handover/msg-0846-r2.md` to its worker. Store the r1 record with the merge |
 | 0600 analyzer reads the new signals (paused at 6c438ec1) | `t3/task-0600-1` | "0600" | after the collectors; review r2 has open musts. Plan: `.git/handover/report-0654.md` |
 | Trial of UI documents (`docs/ui/`) | `trial/ak-ui-docs` | agent-kit coordinator | 3762a96d, not pushed; keep it. The owner decides the merge. Findings: 0767 |
 
 CI hosts: `.git/handover/ci-hosts-lan.conf` (sugarlap first, then fox-lab). Lab does not record since 2026-12-22.
 Before a new recording (owner only): lab out of the CI hosts file, `ci-devices.sh off`, CPU pinning back (`.git/handover/lab-cpu-pinning-2026-12-24.md`), then enable the service.
-Before a release read `.git/handover/private-2026-12-23-1.md` and `private-2026-12-24-1.md`.
+Before a release read each `.git/handover/private-*.md`.
 
 ## 3. Next (ordered)
 `depends` of a task wins. Waves and conflicts: `docs/design/feature-map.md` section 3.
