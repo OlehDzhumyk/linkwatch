@@ -1,7 +1,8 @@
-//! The packet counters (task 0683).
+//! The packet counters, and the levels of 60 s (task 0683).
 
 use super::tests::Tree;
 use super::*;
+use crate::model::{IgmpLevel, IgmpQuerier, SocketLevels};
 use serde_json::{Value, json};
 use std::io::ErrorKind;
 
@@ -126,10 +127,11 @@ fn a_missing_file_or_a_broken_pair_of_lines_names_each_counter_of_it() {
 #[test]
 fn snmp_is_read_one_time_in_each_round() {
     let t = Tree::new();
-    let mut c = t.collector();
+    let (mut c, mut levels) = (t.collector(), HostLevels::new(&t.0));
     sys::READS.with_borrow_mut(Vec::clear);
     for round in 1..=3 {
-        c.read(round * 60 * S);
+        let mut line = c.read(round * 60 * S);
+        levels.add(round * 60 * S, &mut line);
         for name in ["snmp", "netstat"] {
             let file = t.0.join("proc/net").join(name);
             assert_eq!(sys::READS.with_borrow(|r| r.iter().filter(|p| **p == file).count() as u64), round, "{name}");
@@ -161,4 +163,102 @@ fn the_packets_of_a_path_are_changes_and_another_adapter_gives_none() {
     assert_eq!(read(6), (None, vec!["eth0".to_string()]));
     t.link(9, 5);
     assert_eq!(read(7), (Some((None, None)), both()), "no read before to compare with");
+}
+
+/// Two interfaces with groups; `docker0` is not monitored. The addresses are those of the kernel's own text form.
+const IGMP: &str = "Idx\tDevice    : Count Querier\tGroup    Users Timer\tReporter\n\
+    1\tlo        :     1      V3\n\t\t\t\t010000E0     1 0:00000000\t\t0\n\
+    2\teth0      :     3      V2\n\t\t\t\tFB0000E0     1 0:00000000\t\t0\n\t\t\t\tFAFFFFEF     1 0:00000000\t\t0\n\
+    \t\t\t\t010000E0     1 0:00000000\t\t0\n\
+    7\tdocker0   :     1      V3\n\t\t\t\t010000E0     1 0:00000000\t\t0\n";
+
+fn levels_tree() -> Tree {
+    let t = Tree::new();
+    t.put(
+        "proc/net/sockstat",
+        "sockets: used 331\nTCP: inuse 14 orphan 0 tw 3 alloc 20 mem 2\nUDP: inuse 8 mem 4\nUDPLITE: inuse 0\nRAW: inuse 1\nFRAG: inuse 0 memory 0\n",
+    );
+    t.put("proc/net/sockstat6", "TCP6: inuse 5\nUDP6: inuse 6\nUDPLITE6: inuse 0\nRAW6: inuse 1\nFRAG6: inuse 0 memory 0\n");
+    t.put("proc/sys/net/netfilter/nf_conntrack_count", "41\n");
+    t.put("proc/sys/net/netfilter/nf_conntrack_max", "65536\n");
+    t.put("proc/net/igmp", IGMP);
+    t
+}
+
+/// One round of the levels alone, on a line with the paths `ifaces`.
+fn round(levels: &mut HostLevels, secs: u64, ifaces: &[&str]) -> (RunCounters, Vec<SourceRead>) {
+    let links = ifaces.iter().map(|i| LinkCounters { iface: i.to_string(), ..Default::default() }).collect();
+    let mut line = RunCounters { links, ..Default::default() };
+    let sources = levels.add(secs * S, &mut line);
+    (line, sources)
+}
+
+#[test]
+fn the_levels_come_each_60_s() {
+    let t = levels_tree();
+    let mut levels = HostLevels::new(&t.0);
+    let (first, sources) = round(&mut levels, 5, &["eth0"]);
+    let want = SocketLevels {
+        sockets_used: Some(331),
+        tcp_inuse: Some(14),
+        tcp_orphan: Some(0),
+        tcp_tw: Some(3),
+        tcp_alloc: Some(20),
+        tcp_mem_pages: Some(2),
+        udp_inuse: Some(8),
+        udp_mem_pages: Some(4),
+        tcp6_inuse: Some(5),
+        udp6_inuse: Some(6),
+        conntrack_count: Some(41),
+        conntrack_max: Some(65536),
+    };
+    assert_eq!((first.sockets.as_deref(), &first.not_seen), (Some(&want), &vec![]));
+    let periodic = [ReaderName::Sockets, ReaderName::Conntrack, ReaderName::IgmpGroups].map(|r| (r, Ok(())));
+    assert_eq!(sources, periodic);
+    for secs in [15, 25, 64] {
+        let bare = RunCounters { links: vec![LinkCounters { iface: "eth0".into(), ..Default::default() }], ..Default::default() };
+        assert_eq!(round(&mut levels, secs, &["eth0"]), (bare, vec![]), "not due: no group and no name in not_seen");
+    }
+    let (next, sources) = round(&mut levels, 65, &["eth0"]);
+    assert_eq!(next.sockets.as_deref(), Some(&want), "a level that did not change is there again");
+    assert_eq!(sources, periodic);
+}
+
+/// Rejects: no module nf_conntrack is "missing", never 0 connections. IPv6 off is no 0 too.
+#[test]
+fn a_level_without_its_source_is_missing_and_not_0() {
+    let t = levels_tree();
+    t.remove("proc/sys/net/netfilter");
+    t.remove("proc/net/sockstat6");
+    let mut levels = HostLevels::new(&t.0);
+    let (line, sources) = round(&mut levels, 1, &["eth0"]);
+    let sockets = serde_json::to_value(line.sockets).unwrap();
+    for name in ["tcp6_inuse", "udp6_inuse", "conntrack_count", "conntrack_max"] {
+        assert_eq!(sockets.get(name), None, "{sockets}");
+    }
+    assert_eq!(line.not_seen, ["tcp6_inuse", "udp6_inuse", "conntrack_count", "conntrack_max"]);
+    assert_eq!(sources[..2], [(ReaderName::Sockets, Ok(())), (ReaderName::Conntrack, Err(ErrorKind::NotFound))]);
+    // Nothing at all: the group says that the round was due.
+    let (line, _) = round(&mut HostLevels::new(t.0.join("none")), 1, &[]);
+    assert_eq!((line.sockets, line.not_seen.len()), (Some(Box::default()), 12));
+}
+
+/// I3, H5: the groups are counted, and no address, reporter or other interface is in the line.
+#[test]
+fn the_multicast_groups_of_a_path_are_a_count_without_an_address() {
+    let t = levels_tree();
+    let mut levels = HostLevels::new(&t.0);
+    let (line, _) = round(&mut levels, 1, &["eth0", "eth", "Device"]);
+    let groups: Vec<_> = line.links.iter().map(|l| l.igmp.clone()).collect();
+    assert_eq!(groups, [Some(IgmpLevel { groups: 3, querier: IgmpQuerier::V2 }), None, None]);
+    assert_eq!(line.not_seen, ["eth:igmp", "Device:igmp"], "a path without IPv4 is not in the file");
+    let text = serde_json::to_string(&line).unwrap();
+    for hidden in ["E0", "FAFFFFEF", "docker0"] {
+        assert!(!text.contains(hidden), "{hidden} in {text}");
+    }
+    // The other counters of the line did not see the path: no second name for it.
+    let mut gone = RunCounters { links: line.links[..1].to_vec(), not_seen: vec!["eth0".into()], ..Default::default() };
+    gone.links[0].igmp = None;
+    levels.add(100 * S, &mut gone);
+    assert_eq!((&gone.links[0].igmp, &gone.not_seen), (&None, &vec!["eth0".to_string()]));
 }

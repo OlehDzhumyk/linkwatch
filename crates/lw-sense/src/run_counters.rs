@@ -8,6 +8,7 @@ use crate::model::{HostCounters, LinkCounters, LinkPackets, ReaderName, RunCount
 use std::path::{Path, PathBuf};
 
 mod host;
+mod levels;
 mod link;
 #[cfg(test)]
 #[path = "run_counters_tests.rs"]
@@ -27,6 +28,7 @@ mod transport;
 mod transport_tests;
 
 use host::HostRead;
+pub use levels::HostLevels;
 pub use link::LinkRead;
 pub use psi::Psi;
 pub use transport::SourceRead;

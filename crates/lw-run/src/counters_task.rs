@@ -5,7 +5,7 @@ use super::*;
 use crate::hot_add::IfaceList;
 use crate::model::{ReaderName, ReaderWhy};
 use crate::reader_state::{COUNTER_READERS, Read, io_why};
-use lw_sense::run_counters::{Collector, SourceRead};
+use lw_sense::run_counters::{Collector, HostLevels, SourceRead};
 use lw_sense::sentinels::Sentinels;
 use lw_sense::tx_watchdog::{PathRead, TxWatchdogs};
 use std::path::PathBuf;
@@ -48,17 +48,18 @@ struct Results {
 /// The counters of one read, and what each reader says.
 type HostReads = (RunCounters, Results);
 
-/// Adds the transmit watchdog to each read. It is outside of [`following`]: a path that joins
+/// Adds the transmit watchdog and the levels of 60 s to each read. They are outside of [`following`]: a path that joins
 /// does not end the comparison of the others.
 fn with_watchdogs(
     root: impl Into<PathBuf>,
     mut read: impl FnMut() -> (RunCounters, Vec<SourceRead>) + Send + 'static,
 ) -> impl FnMut() -> HostReads + Send + 'static {
     let root = root.into();
-    let mut watchdogs = TxWatchdogs::new(root);
+    let (mut levels, mut watchdogs) = (HostLevels::new(&root), TxWatchdogs::new(root));
     move || {
-        let (mut counters, sources) = read();
+        let (mut counters, mut sources) = read();
         let watchdogs = watchdogs.add(&mut counters);
+        sources.extend(levels.add(clock::mono_ns(), &mut counters));
         (counters, Results { watchdogs, sources })
     }
 }
@@ -266,6 +267,7 @@ mod tests {
     }
 
     /// Task 0650: a path that joins gives the other counters a new first read. The watchdog of the paths before goes on.
+    /// Task 0683: and it brings no levels before their 60 s.
     #[cfg(target_os = "linux")]
     #[test]
     fn a_path_that_joins_does_not_end_the_watchdog_comparison() {
@@ -279,12 +281,16 @@ mod tests {
         let list = IfaceList::new(vec![("eth0".into(), IfaceRole::Ethernet)]);
         let at = root.path().to_path_buf();
         let mut read = with_watchdogs(root.path(), following(list.clone(), move |names| host_read(at.clone(), names)));
-        let mut line = || read().0.links.into_iter().map(|l| l.tx_watchdog.map(|w| (w.total, w.grew, w.why))).collect::<Vec<_>>();
-        assert_eq!(line(), vec![Some((Some(5), None, Some(WatchdogWhy::FirstRead)))]);
+        let mut line = || {
+            let c = read().0;
+            let watchdogs = c.links.into_iter().map(|l| l.tx_watchdog.map(|w| (w.total, w.grew, w.why))).collect::<Vec<_>>();
+            (watchdogs, c.sockets.is_some())
+        };
+        assert_eq!(line(), (vec![Some((Some(5), None, Some(WatchdogWhy::FirstRead)))], true));
         list.add_new(vec![("eth1".into(), IfaceRole::Wifi)]);
         watchdog("eth0", "7\n");
         let watchdogs = vec![Some((Some(7), Some(2), None)), Some((Some(40), None, Some(WatchdogWhy::FirstRead)))];
-        assert_eq!(line(), watchdogs);
+        assert_eq!(line(), (watchdogs, false));
     }
 
     /// Task 0650, I3: the cause of a watchdog read that gave no value.
