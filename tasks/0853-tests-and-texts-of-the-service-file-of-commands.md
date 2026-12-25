@@ -1,11 +1,11 @@
 ---
 id: 0853
 title: "Tests and texts: each command reads the service file"
-status: todo
+status: doing
 priority: p2
 size: s
 depends: 0758
-branch:
+branch: t3/task-0853
 ---
 
 ## Why

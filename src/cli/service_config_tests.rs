@@ -246,3 +246,38 @@ fn a_bad_file_is_an_error_without_its_values() {
         }
     }
 }
+
+/// The text between `before` and `after` (empty: the end of the line) in a line of a file of the repository. `$etc` has its
+/// value in the script.
+fn text_in(file: &str, before: &str, after: &str) -> String {
+    let text = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join(file)).unwrap();
+    let etc = text.lines().find_map(|l| l.strip_prefix("etc=$root")).unwrap_or("$etc");
+    let text = text.replace("$etc", etc);
+    let found = text.lines().find_map(|l| {
+        let rest = l.trim_start().strip_prefix(before)?;
+        if after.is_empty() { Some(rest) } else { rest.split_once(after).map(|(path, _)| path) }
+    });
+    found.unwrap_or_else(|| panic!("{file}: no line with {before:?} and {after:?}")).to_owned()
+}
+
+/// Review 0758 f1: the commands read the file that the unit gives to the service and that each
+/// package and `deploy/install.sh` install. A wrong path gives the defaults without a word.
+#[test]
+fn the_service_file_is_the_one_of_the_unit_and_the_packages() {
+    let service = Service::installed();
+    let rows = [
+        ("deploy/linkwatch.service", "ExecStart=/usr/local/bin/linkwatch --config ", " run"),
+        ("deploy/install.sh", "install -m 0640 -g linkwatch \"$conf\" ", ""),
+        ("deploy/install.sh", "/usr/local/bin/linkwatch --config ", " web token"),
+        ("packaging/stage.sh", "install -D -m 0640 \"$root/packaging/linkwatch.toml\" \"$stage", "\""),
+        ("packaging/build-deb.sh", "printf '", "\\n"),
+        ("packaging/deb/postinst", "if [ -f \"", "\""),
+        ("packaging/deb/postinst", "\"$root/usr/bin/linkwatch\" --config \"", "\""),
+        ("packaging/rpm/pre.sh", "conf=$root", ""),
+        ("packaging/rpm/post.sh", "conf=$root", ""),
+        ("packaging/rpm/linkwatch.spec", "%config(noreplace) %attr(0640,root,root) ", ""),
+    ];
+    for (file, before, after) in rows {
+        assert_eq!(Path::new(&text_in(file, before, after)), service.path, "{file}");
+    }
+}
