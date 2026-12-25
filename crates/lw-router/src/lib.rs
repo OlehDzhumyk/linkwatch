@@ -97,8 +97,6 @@ pub struct Poller {
     clock: Box<Clock>,
     fail_streak: u32,
     facts: wan_facts::FactsReader,
-    /// `BOOTID.UPNP.ORG` of the last search, or why there is none.
-    restart_number: Result<u32, NoFactCause>,
 }
 
 impl Default for Poller {
@@ -121,7 +119,6 @@ impl Poller {
             clock: Box::new(clock),
             fail_streak: 0,
             facts: Default::default(),
-            restart_number: Err(NoFactCause::NotAsked),
         }
     }
 
@@ -129,7 +126,7 @@ impl Poller {
     /// sample. It ends before the pause does. After a failed poll do not call it: the router has a problem.
     pub async fn read_in_pause(&mut self, pause: Duration) -> PauseRead {
         match &self.endpoints {
-            Some(eps) => self.facts.read(eps, self.restart_number, &*self.clock, pause).await,
+            Some(eps) => self.facts.read(eps, &*self.clock, pause).await,
             None => PauseRead::default(),
         }
     }
@@ -137,12 +134,11 @@ impl Poller {
     /// Discovers IGD endpoints if needed and polls read-only UPnP status & counters.
     pub async fn poll(&mut self, gateway: Ipv4Addr, cfg: &RouterConfig) -> anyhow::Result<RouterSample> {
         if self.endpoints.is_none() {
-            let desc_url = match &cfg.upnp_url {
-                Some(u) => parse_http_url(u)?,
+            let (desc_url, restart_number) = match &cfg.upnp_url {
+                Some(u) => (parse_http_url(u)?, Err(NoFactCause::NotAsked)),
                 None => {
                     let found = discover_igd_meta(gateway, Duration::from_millis(2400)).await?;
-                    self.restart_number = found.restart_number;
-                    parse_http_url(&found.location)?
+                    (parse_http_url(&found.location)?, found.restart_number)
                 }
             };
             let xml = http_get(&desc_url, HTTP_TIMEOUT).await?;
@@ -150,6 +146,7 @@ impl Poller {
             if eps.wan_common.is_none() && eps.wan_conn.is_none() {
                 bail!(BadAnswer("router IGD XML contained neither WANCommonInterfaceConfig nor WANIP/PPPConnection".into()));
             }
+            self.facts.found(&eps.base.host, restart_number);
             self.endpoints = Some(eps);
         }
 
@@ -351,6 +348,9 @@ pub fn parse_igd_xml(xml: &str, base: &HttpUrl) -> IgdEndpoints {
         let Some(ctrl) = xml_tag_text(svc, "controlURL") else {
             continue;
         };
+        if !fits_a_request(&stype) || !fits_a_request(&ctrl) {
+            continue;
+        }
         if wan_common.is_none() && stype.contains(":service:WANCommonInterfaceConfig:") {
             wan_common = Some((stype, ctrl));
         } else if wan_conn.is_none() && (stype.contains(":service:WANIPConnection:") || stype.contains(":service:WANPPPConnection:")) {
@@ -371,6 +371,11 @@ pub fn parse_igd_xml(xml: &str, base: &HttpUrl) -> IgdEndpoints {
         wan_conn,
         ipv6_firewall,
     }
+}
+
+/// A service type or a control address goes into a request as it is, so it must not end a line or a quoted text.
+fn fits_a_request(text: &str) -> bool {
+    !text.contains(|c: char| c.is_control() || c.is_whitespace() || matches!(c, '"' | '\'' | '<'))
 }
 
 fn find_ascii_ci(haystack: &str, needle: &str) -> Option<usize> {

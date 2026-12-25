@@ -5,7 +5,7 @@
 //! fits into the pause: the next poll of the counters never waits. No text of the router leaves this module.
 
 use super::igd_poll::Clock;
-use super::limits::{FACTS_EVERY, MAX_PORT_RULES};
+use super::limits::{FACTS_EVERY, MAX_PORT_RULES, RULE_GAP};
 use super::soap::{Action, Service};
 use super::{BadAnswer, HTTP_TIMEOUT, HttpUrl, IgdEndpoints, http_exchange_raw, xml_tag_text};
 use lw_model::{Ipv4Scope, NoFactCause, RouterConnection, RouterFactsEvent};
@@ -52,6 +52,9 @@ impl std::fmt::Debug for OutsideAddr {
 /// What the pause after one poll gave.
 #[derive(Debug, Default)]
 pub struct PauseRead {
+    /// The host of the router that answered, from the address of its description: an IPv4 address, or a name that a
+    /// person set in `router.upnp_url`. It is not always the gateway of now.
+    pub router: String,
     /// The outside address, if the router gave one in this pause.
     pub outside: Option<OutsideAddr>,
     /// The full set, when it is new or not the same as the last one. `iface` is absent: the caller knows it.
@@ -62,6 +65,8 @@ pub struct PauseRead {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Fault {
     Refused,
+    /// The router does not accept the argument (402). Some routers say so for an index after the end of the list.
+    BadArgument,
     /// The list of rules has no entry at this place.
     EndOfList,
     NoValue,
@@ -72,7 +77,7 @@ impl From<Fault> for NoFactCause {
     fn from(fault: Fault) -> Self {
         match fault {
             Fault::Refused => NoFactCause::Refused,
-            Fault::EndOfList | Fault::NoValue => NoFactCause::NoValue,
+            Fault::BadArgument | Fault::EndOfList | Fault::NoValue => NoFactCause::NoValue,
             Fault::Silent => NoFactCause::NoAnswer,
         }
     }
@@ -80,16 +85,17 @@ impl From<Fault> for NoFactCause {
 
 /// The kind of an answer that is not a success, from its HTTP code and the UPnP error code in its body.
 ///
-/// Refused is what stays so in a run: 401 (no such action), 402 (arguments), 602 (not implemented) and 606 (not
-/// authorized), or an HTTP 4xx without a UPnP code. Another error can be of this moment only: 501 (the action
-/// failed) comes from routers whose line is down.
+/// Refused is what stays so in a run: 401 (no such action), 602 (not implemented) and 606 (not authorized), or the
+/// HTTP codes 401, 403, 404 and 405 without a UPnP code. Another error can be of this moment only: 501 (the action
+/// failed) comes from routers whose line is down, HTTP 408 and 429 from a router that is busy.
 fn fault_of(http: u16, body: &str) -> Fault {
     match xml_tag_text(body, "errorCode").and_then(|c| c.parse::<u32>().ok()) {
-        Some(401 | 402 | 602 | 606) => Fault::Refused,
+        Some(401 | 602 | 606) => Fault::Refused,
+        Some(402) => Fault::BadArgument,
         // 713: the index is not in the list. 714 (no such entry) says the same.
         Some(713 | 714) => Fault::EndOfList,
         Some(_) => Fault::NoValue,
-        None if (400..500).contains(&http) => Fault::Refused,
+        None if matches!(http, 401 | 403 | 404 | 405) => Fault::Refused,
         None => Fault::NoValue,
     }
 }
@@ -106,23 +112,25 @@ enum Step {
 
 /// One hourly read that is not complete yet.
 struct Round {
-    /// The router of this read. An answer of another one does not go into the same set.
-    base: String,
     step: Step,
     facts: RouterFactsEvent,
     /// Each rule that the list gave, as a number of this run. Never the rule.
     rules: HashSet<u64>,
 }
 
-/// The reader of one run.
+/// The reader of one run. All of it but `last_rule` is about the one router at `host`: [`FactsReader::found`] is the
+/// only place where a router changes.
 #[derive(Default)]
 pub(crate) struct FactsReader {
-    /// The names of the actions that the router refused in this run.
+    host: String,
+    /// `BOOTID.UPNP.ORG` of the last search, or why there is none.
+    restart: (Option<u32>, Option<NoFactCause>),
+    /// The names of the actions that the router refused.
     refused: Vec<&'static str>,
     round: Option<Round>,
-    /// The router and the end of the last whole read.
-    last: Option<(String, Duration)>,
-    /// The time of the last request for a rule: it bounds the load also over a change of the address.
+    /// The end of the last whole read.
+    last: Option<Duration>,
+    /// The time of the last request for a rule in this run: it bounds the load also over a change of the router.
     last_rule: Option<Duration>,
     /// The last whole set, and the one that the caller got.
     known: Option<RouterFactsEvent>,
@@ -133,21 +141,27 @@ pub(crate) struct FactsReader {
 }
 
 impl FactsReader {
-    /// The requests of one pause of the length `pause`. `restart`: the number of the last search, or why there is none.
-    pub(crate) async fn read(
-        &mut self,
-        eps: &IgdEndpoints,
-        restart: Result<u32, NoFactCause>,
-        clock: &Clock,
-        pause: Duration,
-    ) -> PauseRead {
+    /// linkwatch has the description of the router at `host`. Of another router than before nothing stays, so no value,
+    /// refusal or number of one router is ever told as the one of another. `restart`: the number of this search, or
+    /// why there is none.
+    pub(crate) fn found(&mut self, host: &str, restart: Result<u32, NoFactCause>) {
+        if self.host != host {
+            *self = Self { host: host.into(), last_rule: self.last_rule, ..Self::default() };
+        }
+        self.restart = split(restart);
+        // The router was away: the answers before and after it do not go into one set.
+        self.round = None;
+    }
+
+    /// The requests of one pause of the length `pause`.
+    pub(crate) async fn read(&mut self, eps: &IgdEndpoints, clock: &Clock, pause: Duration) -> PauseRead {
         let start = clock().awake;
         let fits = || pause.saturating_sub(clock().awake.saturating_sub(start)) >= HTTP_TIMEOUT;
         let mut outside = None;
         if !self.behind && fits() {
             outside = self.outside_addr(eps).await;
         }
-        self.start_if_due(eps, clock);
+        self.start_if_due(clock);
         self.behind = self.round.is_some() && !fits();
         while fits()
             && let Some(mut round) = self.round.take()
@@ -155,18 +169,23 @@ impl FactsReader {
             if self.step(&mut round, eps, clock).await {
                 round.facts.no_value.outside_addr = self.outside;
                 self.known = Some(round.facts);
-                self.last = Some((round.base, clock().real));
+                self.last = Some(clock().real);
             } else {
+                let more_rules = !round.rules.is_empty();
                 self.round = Some(round);
+                if more_rules {
+                    // Before `fits` reads the clock: the next poll does not wait for it.
+                    tokio::time::sleep(RULE_GAP).await;
+                }
             }
         }
-        PauseRead { outside, facts: self.changed(restart) }
+        PauseRead { router: self.host.clone(), outside, facts: self.changed() }
     }
 
     /// The whole set, if the caller does not have it. A new restart number comes with the values of the last read.
-    fn changed(&mut self, restart: Result<u32, NoFactCause>) -> Option<RouterFactsEvent> {
+    fn changed(&mut self) -> Option<RouterFactsEvent> {
         let known = self.known.as_mut()?;
-        (known.restart_number, known.no_value.restart_number) = split(restart);
+        (known.restart_number, known.no_value.restart_number) = self.restart;
         if self.told.as_ref() == Some(known) {
             return None;
         }
@@ -174,14 +193,10 @@ impl FactsReader {
         self.told.clone()
     }
 
-    fn start_if_due(&mut self, eps: &IgdEndpoints, clock: &Clock) {
-        let base = eps.base.base_string();
-        if self.round.as_ref().is_some_and(|r| r.base != base) {
-            self.round = None;
-        }
-        let waits = |(of, end): &(String, Duration)| *of == base && clock().real.saturating_sub(*end) < FACTS_EVERY;
-        if self.round.is_none() && !self.last.as_ref().is_some_and(waits) {
-            self.round = Some(Round { base, step: Step::Nat, facts: RouterFactsEvent::default(), rules: HashSet::new() });
+    fn start_if_due(&mut self, clock: &Clock) {
+        let waits = self.last.is_some_and(|end| clock().real.saturating_sub(end) < FACTS_EVERY);
+        if self.round.is_none() && !waits {
+            self.round = Some(Round { step: Step::Nat, facts: RouterFactsEvent::default(), rules: HashSet::new() });
         }
     }
 
@@ -263,6 +278,9 @@ impl FactsReader {
         match self.request(eps, eps.wan_conn.as_ref(), action).await? {
             Ok(xml) => Ok(Some(xml)),
             Err(Fault::EndOfList) => Ok(None),
+            // DD-WRT ends its list so (from the source of the library Open.NAT). At index 0 nobody knows if the list
+            // is empty or the request is wrong.
+            Err(Fault::BadArgument) if index > 0 => Ok(None),
             Err(fault) => Err(fault.into()),
         }
     }
@@ -271,7 +289,7 @@ impl FactsReader {
         self.request(eps, service, action).await?.map_err(NoFactCause::from)
     }
 
-    /// Sends one request, if the router has the service and did not refuse the action in this run.
+    /// Sends one request, if the router has the service and did not refuse the action before.
     async fn request(
         &mut self,
         eps: &IgdEndpoints,

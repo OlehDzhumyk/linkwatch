@@ -4,8 +4,8 @@ use super::poll_time::{Now, PollTime};
 use super::soap::{Action, Service};
 use super::wan_rates::{Reading, Readings};
 use super::{BadAnswer, HTTP_TIMEOUT, HttpUrl, IgdEndpoints, http_exchange, xml_tag_text};
-use lw_model::{NoRateCause, RouterSample};
-use std::net::Ipv4Addr;
+use lw_model::{Audience, NoRateCause, RouterSample, mask_text};
+use std::borrow::Cow;
 
 /// The clock of a poll. A test gives its own.
 pub(crate) type Clock = dyn Fn() -> Now + Send + Sync;
@@ -73,7 +73,8 @@ fn xml_number(xml: &str, tag: &str) -> Option<u64> {
 /// One poll. It is an error when no value parsed: a page with another content is no read (task 0667).
 /// Each total of the readings is in the sample too.
 pub(crate) async fn poll_endpoints(eps: &IgdEndpoints, clock: &Clock) -> anyhow::Result<(RouterSample, Readings)> {
-    let mut sample = RouterSample { source: Some("upnp_igd".into()), model: eps.model.clone(), ..Default::default() };
+    let mut sample =
+        RouterSample { source: Some("upnp_igd".into()), model: eps.model.clone().filter(|text| no_address(text)), ..Default::default() };
     // A router without the service of the totals offers none of them.
     let now = clock();
     let mut readings: Readings = [Reading { total: Err(NoRateCause::NoTotal), time: PollTime { start: now, end: now } }; 4];
@@ -120,10 +121,13 @@ async fn soap_call(base: &HttpUrl, service: &Service, action: Action) -> anyhow:
     http_exchange(&target, request.as_bytes(), HTTP_TIMEOUT).await
 }
 
-/// A state word of the router. A text with an IPv4 address in it is no state, and it must not reach the session: the
-/// address can be the outside address of the home (task 0687).
+/// A state word of the router.
 fn state_text(xml: &str, tag: &str) -> Option<String> {
-    let has_addr =
-        |text: &str| text.split(|c: char| !c.is_ascii_digit() && c != '.').any(|part| part.trim_matches('.').parse::<Ipv4Addr>().is_ok());
-    xml_tag_text(xml, tag).filter(|text| !has_addr(text))
+    xml_tag_text(xml, tag).filter(|text| no_address(text))
+}
+
+/// A text of the router with an address in it must not reach the session: it can be the outside address of the home
+/// (task 0687). `mask_text` says what an address is.
+fn no_address(text: &str) -> bool {
+    matches!(mask_text(text, Audience::Guest), Cow::Borrowed(_))
 }

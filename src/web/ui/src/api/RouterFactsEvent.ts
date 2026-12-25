@@ -3,13 +3,14 @@ import type { NoFacts } from "./NoFacts.js";
 import type { RouterConnection } from "./RouterConnection.js";
 
 /**
- * What the router says over UPnP: the full set, at the first whole read of a run and then only when a value or a
- * cause changes. One read each hour. A session without this event: not read.
+ * What the router says over UPnP: the full set, at the first whole read of each router and then only when a value
+ * or a cause changes. All of it is from one router. One read each hour. A session without this event: not read.
  */
 export type RouterFactsEvent = { 
 /**
- * The path whose gateway is this router; a wired path goes before Wi-Fi. Absent: no path of the run has it as
- * its gateway now (`targets.gateway` can name another host).
+ * The path whose gateway is the router that answered; a wired path goes before Wi-Fi. Absent: no path of the run
+ * has it as its gateway now (`router.upnp_url` or `targets.gateway` can name another box, or the gateway changed
+ * and the old router still answers), or `router.upnp_url` has a host name.
  */
 iface?: string, 
 /**
@@ -44,7 +45,8 @@ ipv6_pinholes?: boolean,
 /**
  * `BOOTID.UPNP.ORG` of the last search answer: a number that the router should raise at each restart. It is
  * not a proof: some routers never change it or start again at a low number, and linkwatch searches again only
- * after three failed polls, so a short restart does not show. Absent: see `no_value`.
+ * after three failed polls, so a short restart does not show. With
+ * a new number the other values can be from before the restart: they are up to one hour old. Absent: see `no_value`.
  */
 restart_number?: number, 
 /**

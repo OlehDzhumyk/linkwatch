@@ -7,8 +7,8 @@ import type { PublicAddrSource } from "./PublicAddrSource.js";
  */
 export type PublicAddrEvent = { 
 /**
- * The path. With the source `upnp`: the path whose gateway is the router, a wired one before Wi-Fi; empty when
- * no path of the run has it as its gateway now.
+ * The path. With the source `upnp`: the path whose gateway is the router that answered, a wired one before
+ * Wi-Fi; empty when no path of the run has it as its gateway now.
  */
 iface: string, source: PublicAddrSource, 
 /**

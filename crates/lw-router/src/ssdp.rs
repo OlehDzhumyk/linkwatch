@@ -4,7 +4,7 @@ use crate::BadAnswer;
 use anyhow::Context;
 use lw_config::parse_http_url;
 use lw_model::NoFactCause;
-use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr, SocketAddrV4};
 use std::time::Duration;
 use tokio::net::UdpSocket;
 
@@ -66,10 +66,8 @@ async fn recv_ssdp_location(sock: &UdpSocket, gateway: Ipv4Addr, wait: Duration,
         match tokio::time::timeout(rem, sock.recv_from(&mut buf)).await {
             Ok(Ok((n, from))) => {
                 let text = String::from_utf8_lossy(&buf[..n]);
-                if let Some(location) = ssdp_location(&text, gateway) {
-                    // Another device can name the address of the gateway, but its restart is not the one of the router.
-                    let restart_number = if from.ip() == gateway { ssdp_restart_number(&text) } else { Err(NoFactCause::NoAnswer) };
-                    return Some(Found { location, server: ssdp_server(&text), restart_number });
+                if let Some(found) = found_in(&text, from.ip(), gateway) {
+                    return Some(found);
                 }
                 *answered |= from.ip() == gateway;
             }
@@ -77,6 +75,14 @@ async fn recv_ssdp_location(sock: &UdpSocket, gateway: Ipv4Addr, wait: Duration,
         }
     }
     None
+}
+
+/// The reply `text` of the device `from`, if it names the description of the gateway.
+fn found_in(text: &str, from: IpAddr, gateway: Ipv4Addr) -> Option<Found> {
+    let location = ssdp_location(text, gateway)?;
+    // Another device can name the address of the gateway, but its restart is not the one of the router.
+    let restart_number = if from == gateway { ssdp_restart_number(text) } else { Err(NoFactCause::NoAnswer) };
+    Some(Found { location, server: ssdp_server(text), restart_number })
 }
 
 fn ssdp_server(resp: &str) -> Option<String> {
@@ -154,5 +160,9 @@ mod tests {
             let found = recv_ssdp_location(&sock, Ipv4Addr::LOCALHOST, Duration::from_millis(500), &mut false).await.unwrap();
             assert_eq!(found.restart_number, want, "{replies:?}");
         }
+        // Another device sends the address of the gateway: its number is not the one of the router.
+        let found = |from: [u8; 4]| found_in(&usable("BOOTID.UPNP.ORG: 7\r\n"), from.into(), Ipv4Addr::LOCALHOST).unwrap();
+        assert_eq!(found([127, 0, 0, 1]).restart_number, Ok(7));
+        assert_eq!(found([192, 0, 2, 7]).restart_number, Err(NoFactCause::NoAnswer));
     }
 }

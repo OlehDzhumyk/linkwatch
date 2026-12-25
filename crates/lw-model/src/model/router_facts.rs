@@ -36,15 +36,15 @@ pub enum NoFactCause {
     /// The description of the router does not have the service, or its search answer does not have the header.
     NotOffered,
     /// The router refused the request: the action does not exist there, or it is not permitted. linkwatch asks
-    /// again only at the next start of a run.
+    /// again only at the next start of a run, or when another router answers.
     Refused,
     /// An answer came, and it has no usable value: an empty text, another error, or a list of rules that repeats
-    /// a rule or stops with an error.
+    /// a rule, stops with an error or does not accept its first index.
     NoValue,
     /// No answer came in the time limit. The router, the link or this host can be the cause.
     NoAnswer,
-    /// linkwatch did not ask: `router.upnp_url` is set, so there is no search; or the router got a new address
-    /// less than one hour after the last list of rules.
+    /// linkwatch did not ask: `router.upnp_url` is set, so there is no search; or linkwatch found another router, or
+    /// this one again, less than one hour after the last request for a rule.
     NotAsked,
     /// A cause of a newer version.
     #[serde(other)]
@@ -82,13 +82,14 @@ pub struct NoFacts {
     pub restart_number: Option<NoFactCause>,
 }
 
-/// What the router says over UPnP: the full set, at the first whole read of a run and then only when a value or a
-/// cause changes. One read each hour. A session without this event: not read.
+/// What the router says over UPnP: the full set, at the first whole read of each router and then only when a value
+/// or a cause changes. All of it is from one router. One read each hour. A session without this event: not read.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct RouterFactsEvent {
-    /// The path whose gateway is this router; a wired path goes before Wi-Fi. Absent: no path of the run has it as
-    /// its gateway now (`targets.gateway` can name another host).
+    /// The path whose gateway is the router that answered; a wired path goes before Wi-Fi. Absent: no path of the run
+    /// has it as its gateway now (`router.upnp_url` or `targets.gateway` can name another box, or the gateway changed
+    /// and the old router still answers), or `router.upnp_url` has a host name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub iface: Option<String>,
     /// The router says that address translation (NAT) is on. Absent: see `no_value`.
@@ -116,7 +117,8 @@ pub struct RouterFactsEvent {
     pub ipv6_pinholes: Option<bool>,
     /// `BOOTID.UPNP.ORG` of the last search answer: a number that the router should raise at each restart. It is
     /// not a proof: some routers never change it or start again at a low number, and linkwatch searches again only
-    /// after three failed polls, so a short restart does not show. Absent: see `no_value`.
+    /// after three failed polls, so a short restart does not show. With
+    /// a new number the other values can be from before the restart: they are up to one hour old. Absent: see `no_value`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub restart_number: Option<u32>,
     /// The cause of each absent value.

@@ -1,7 +1,7 @@
 //! Observer host health and optional router (UPnP) telemetry.
 
 use super::*;
-use crate::model::{PublicAddrClass, PublicAddrEvent, PublicAddrSource, ReaderName, ReaderWhy, RouterFactsEvent};
+use crate::model::{LinkState, PublicAddrClass, PublicAddrEvent, PublicAddrSource, ReaderName, ReaderWhy, RouterFactsEvent};
 use crate::reader_state::{Read, router_why};
 use lw_sense::probe::public_addr::{SALT_LEN, addr_hash, class_of};
 
@@ -67,28 +67,33 @@ pub(super) fn router_gateway(ctx: &Ctx) -> Option<Ipv4Addr> {
     None
 }
 
-/// The monitored path whose default gateway is `gw`; a wired one goes before Wi-Fi.
-fn path_of_gateway(ctx: &Ctx, gw: Ipv4Addr) -> Option<String> {
-    let ifaces = ctx.ifaces.get();
-    let mut order: Vec<_> = ifaces.iter().collect();
-    order.sort_by_key(|(_, r)| *r == IfaceRole::Wifi);
-    let has_gw = |name: &str| link::read_with(name, false).is_some_and(|l| l.carrier && l.gateway == Some(gw));
-    order.into_iter().find(|(name, _)| has_gw(name)).map(|(name, _)| name.clone())
+/// The path of `ifaces` whose default gateway is the host `router`; a wired one goes before Wi-Fi. A name is no
+/// address, so it has no path.
+fn path_of_router(ifaces: &[(String, IfaceRole)], router: &str, link_of: impl Fn(&str) -> Option<LinkState>) -> Option<String> {
+    let gw = router.parse::<Ipv4Addr>().ok()?;
+    let has_gw = |name: &str| link_of(name).is_some_and(|l| l.carrier && l.gateway == Some(gw));
+    let of_router = ifaces.iter().filter(|(name, _)| has_gw(name));
+    of_router.min_by_key(|(_, role)| *role == IfaceRole::Wifi).map(|(name, _)| name.clone())
 }
 
-/// When the outside address of the router becomes an event (task 0687): the first one of a run, and another one
+/// When the outside address of the router becomes an event (task 0687): the first one of a router, and another one
 /// that two answers in sequence have. A router with two lines can change the address in each answer, and that must
 /// not write an event for each poll. No `Debug`: the salt must not reach a log line.
 #[derive(Default)]
 struct OutsideWatch {
     salt: Option<[u8; SALT_LEN]>,
+    /// The host of the router that `told` and `pending` are of.
+    router: String,
     told: Option<(String, PublicAddrClass)>,
     pending: Option<(String, PublicAddrClass)>,
 }
 
 impl OutsideWatch {
     /// The hash and the class to write now. The raw address ends here.
-    fn note(&mut self, salt: &[u8; SALT_LEN], addr: router::OutsideAddr) -> Option<(String, PublicAddrClass)> {
+    fn note(&mut self, salt: &[u8; SALT_LEN], router: &str, addr: router::OutsideAddr) -> Option<(String, PublicAddrClass)> {
+        if self.router != router {
+            (self.router, self.told, self.pending) = (router.into(), None, None);
+        }
         // No ISP hop: nobody on the internet saw this address, so a global one is `unknown`, never `public`.
         let seen = (addr_hash(salt, addr.raw()), class_of(addr.raw(), None));
         let before = self.pending.take();
@@ -114,17 +119,23 @@ impl OutsideWatch {
 }
 
 /// Writes what the router said in the pause after a poll.
-fn record_pause(ctx: &Ctx, gw: Ipv4Addr, watch: &mut OutsideWatch, read: router::PauseRead) {
-    let router::PauseRead { outside, facts } = read;
+fn record_pause(ctx: &Ctx, watch: &mut OutsideWatch, read: router::PauseRead) {
+    let router::PauseRead { router, outside, facts } = read;
+    // The router that answered, not the gateway of now: after a change of the gateway the old router can still answer.
+    let iface = || path_of_router(&ctx.ifaces.get(), &router, |name| link::read_with(name, false));
     if let Some(addr) = outside
         && let Some(salt) = watch.salt(ctx)
-        && let Some((hash, class)) = watch.note(&salt, addr)
+        && let Some((hash, class)) = watch.note(&salt, &router, addr)
     {
-        let iface = path_of_gateway(ctx, gw).unwrap_or_default();
-        ctx.emit(EventKind::PublicAddr(PublicAddrEvent { iface, source: PublicAddrSource::Upnp, hash, class }));
+        ctx.emit(EventKind::PublicAddr(PublicAddrEvent {
+            iface: iface().unwrap_or_default(),
+            source: PublicAddrSource::Upnp,
+            hash,
+            class,
+        }));
     }
     if let Some(facts) = facts {
-        ctx.emit(EventKind::RouterFacts(RouterFactsEvent { iface: path_of_gateway(ctx, gw), ..facts }));
+        ctx.emit(EventKind::RouterFacts(RouterFactsEvent { iface: iface(), ..facts }));
     }
 }
 
@@ -138,8 +149,7 @@ pub(super) async fn router_loop(ctx: Ctx) -> anyhow::Result<()> {
 
     loop {
         let mut read = Read::Bad(ReaderWhy::NoAnswer); // no gateway: the router cannot be reached
-        let gateway = router_gateway(&ctx);
-        if let Some(gw) = gateway {
+        if let Some(gw) = router_gateway(&ctx) {
             match poller.poll(gw, &ctx.cfg.router).await {
                 Ok(sample) => {
                     read = Read::Good;
@@ -169,12 +179,12 @@ pub(super) async fn router_loop(ctx: Ctx) -> anyhow::Result<()> {
         ctx.note_read(ReaderName::RouterUpnp, None, read);
         // The other requests go into the pause and end before it does, so the next poll keeps its time.
         let next = tokio::time::Instant::now() + every;
-        if let (Read::Good, Some(gw)) = (read, gateway) {
+        if let Read::Good = read {
             let more = tokio::select! {
                 more = poller.read_in_pause(every) => more,
                 _ = rx.wait_for(|stop| *stop) => return Ok(()),
             };
-            record_pause(&ctx, gw, &mut outside, more);
+            record_pause(&ctx, &mut outside, more);
         }
         if sleep_or_stop(&mut rx, next.saturating_duration_since(tokio::time::Instant::now())).await {
             return Ok(());

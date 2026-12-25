@@ -33,3 +33,7 @@ pub(crate) const FACTS_EVERY: Duration = Duration::from_secs(3600);
 /// The most requests for port rules in one read, so in one hour. A home has few rules, and a router that never ends
 /// its list must not get more load.
 pub(crate) const MAX_PORT_RULES: u32 = 64;
+
+/// The time between the answer to one request for a rule and the next request. Each one is a new TCP connection, and
+/// a small router must have time for its own work. The whole list costs at most 1.3 s more.
+pub(crate) const RULE_GAP: Duration = Duration::from_millis(20);

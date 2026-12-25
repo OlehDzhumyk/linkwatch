@@ -3,7 +3,7 @@
 use super::*;
 use crate::Poller;
 use crate::poll_time::Now;
-use lw_config::Router as RouterConfig;
+use lw_config::{Router as RouterConfig, parse_http_url};
 use std::sync::{Arc, Mutex};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
@@ -65,14 +65,33 @@ impl Home {
         Self::slow(Duration::ZERO, answer).await
     }
 
-    /// A router that needs `wait` on the clock of the poller for each answer, but not for those of the poll.
     async fn slow(wait: Duration, answer: impl FnMut(&str, u32) -> String + Send + 'static) -> Self {
+        let start = Duration::from_secs(9000);
+        Self::at("127.0.0.1", Arc::new(Mutex::new(Now { real: start, awake: start })), wait, answer).await
+    }
+
+    /// The same run finds another description: of the router at `host`, after three failed polls.
+    async fn finds(self, host: &str, wait: Duration, answer: impl FnMut(&str, u32) -> String + Send + 'static) -> Self {
+        let mut next = Self::at(host, self.now.clone(), wait, answer).await;
+        next.poller = self.poller;
+        next.poller.endpoints = None;
+        next
+    }
+
+    /// A search that gave the number `restart` for the router of now.
+    fn number(&mut self, restart: Result<u32, NoFactCause>) {
+        let host = parse_http_url(self.cfg.upnp_url.as_ref().unwrap()).unwrap().host;
+        self.poller.facts.found(&host, restart);
+    }
+
+    /// A router that needs `wait` on the clock of the poller for each answer, but not for those of the poll.
+    async fn at(host: &str, now: Arc<Mutex<Now>>, wait: Duration, answer: impl FnMut(&str, u32) -> String + Send + 'static) -> Self {
         let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let cfg = RouterConfig { upnp_url: Some(format!("http://{}/desc.xml", l.local_addr().unwrap())), ..Default::default() };
+        let cfg =
+            RouterConfig { upnp_url: Some(format!("http://{host}:{}/desc.xml", l.local_addr().unwrap().port())), ..Default::default() };
         let asked = Arc::new(Mutex::new(Vec::new()));
         let answer: Arc<Mutex<Answer>> = Arc::new(Mutex::new(Box::new(answer)));
         let (log, says) = (asked.clone(), answer.clone());
-        let now = Arc::new(Mutex::new(Now { real: Duration::from_secs(9000), awake: Duration::from_secs(9000) }));
         let time = now.clone();
         tokio::spawn(async move {
             while let Ok((mut c, _)) = l.accept().await {
@@ -201,9 +220,12 @@ async fn the_code_can_send_only_these_read_actions() {
 async fn refused_silent_empty_and_off_are_four_things() {
     let rows = [
         ("no such action", fault(401), None, Some(NoFactCause::Refused)),
+        ("an argument", fault(402), None, Some(NoFactCause::NoValue)),
         ("not implemented", fault(602), None, Some(NoFactCause::Refused)),
         ("not authorized", fault(606), None, Some(NoFactCause::Refused)),
         ("forbidden", "HTTP/1.1 403 No\r\n\r\n".into(), None, Some(NoFactCause::Refused)),
+        ("busy", "HTTP/1.1 429 No\r\n\r\n".into(), None, Some(NoFactCause::NoValue)),
+        ("too slow", "HTTP/1.1 408 No\r\n\r\n".into(), None, Some(NoFactCause::NoValue)),
         ("failed now", fault(501), None, Some(NoFactCause::NoValue)),
         ("an error of the server", "HTTP/1.1 500 No\r\n\r\n".into(), None, Some(NoFactCause::NoValue)),
         ("no HTTP", "hello".into(), None, Some(NoFactCause::NoValue)),
@@ -225,7 +247,10 @@ async fn refused_silent_empty_and_off_are_four_things() {
 /// I3: a refusal holds for the run, no answer does not. A new poller is a new run.
 #[tokio::test]
 async fn a_refused_action_is_not_asked_again_in_the_run() {
-    for (reply, again) in [(fault(401), 0), (fault(501), 1), (String::new(), 1)] {
+    let http = |code: u32| format!("HTTP/1.1 {code} No\r\n\r\n");
+    let refusals = [fault(401), fault(602), fault(606), http(401), http(403), http(404), http(405)].map(|reply| (reply, 0));
+    let of_now = [fault(402), fault(501), http(400), http(408), http(429), http(500), String::new()].map(|reply| (reply, 1));
+    for (reply, again) in refusals.into_iter().chain(of_now) {
         let mut home = Home::new(move |a, i| match a {
             "GetNATRSIPStatus" | "GetExternalIPAddress" | RULES => reply.clone(),
             _ => usual(a, i),
@@ -251,8 +276,12 @@ async fn the_count_of_rules_is_whole_or_absent() {
         let f = facts_with(RULES, list(len)).await;
         assert_eq!((f.port_rules, f.port_rules_at_least, f.no_value.port_rules), (Some(count), at_least, None), "{len} rules");
     }
+    // Review f6: DD-WRT says "argument" after its last rule.
+    let f = facts_with(RULES, |i| if i < 2 { rule(i) } else { fault(402) }).await;
+    assert_eq!((f.port_rules, f.port_rules_at_least, f.no_value.port_rules), (Some(2), false, None));
     type Reply = fn(u32) -> String;
-    let bad: [(&str, Reply, NoFactCause); 5] = [
+    let bad: [(&str, Reply, NoFactCause); 6] = [
+        ("an argument at the first index", |_| fault(402), NoFactCause::NoValue),
         ("an error in the middle", |i| if i < 5 { rule(i) } else { fault(501) }, NoFactCause::NoValue),
         ("silence in the middle", |i| if i < 5 { rule(i) } else { String::new() }, NoFactCause::NoAnswer),
         ("a refusal in the middle", |i| if i < 5 { rule(i) } else { fault(606) }, NoFactCause::Refused),
@@ -276,11 +305,8 @@ async fn an_endless_list_costs_64_requests_each_hour() {
     home.pause().await;
     assert_eq!(home.count(RULES), 0);
 
-    // H5: the same run finds the router at a new address. The other values are read again at once.
-    let mut moved = Home::new(endless).await;
-    std::mem::swap(&mut moved.poller, &mut home.poller);
-    moved.now = home.now.clone();
-    moved.poller.endpoints = None;
+    // H5: the same run finds a router at a new address. The other values are read again at once.
+    let mut moved = home.finds("localhost", Duration::ZERO, endless).await;
     let f = moved.pause().await.facts.expect("another set: nobody knows the rules");
     assert_eq!((moved.count("GetNATRSIPStatus"), moved.count(RULES)), (1, 0));
     assert_eq!((f.nat, f.port_rules, f.no_value.port_rules), (Some(true), None, Some(NoFactCause::NotAsked)));
@@ -333,7 +359,7 @@ async fn another_restart_number_is_told_at_once() {
     let mut told = Vec::new();
     for number in numbers {
         home.poll().await;
-        home.poller.restart_number = number;
+        home.number(number);
         let facts = home.poller.read_in_pause(PAUSE).await.facts;
         told.push(facts.map(|f| (f.restart_number, f.no_value.restart_number, f.port_rules)));
     }
@@ -406,4 +432,151 @@ async fn the_counters_are_as_without_the_other_requests() {
     }
     assert_eq!(seen[1][2].0, Some(8.0));
     assert_eq!(seen[0], seen[1]);
+}
+
+/// Review f3 and f4: nothing that one router said is told as the word of another one, and nobody is "refused" by a
+/// router that was not asked. `localhost` and `127.0.0.1` are two hosts for the reader.
+#[tokio::test]
+async fn another_router_starts_with_nothing_of_the_one_before() {
+    let refuses = |a: &str, i: u32| match a {
+        "GetNATRSIPStatus" | "GetExternalIPAddress" => fault(401),
+        _ => usual(a, i),
+    };
+    let off = |a: &str, i: u32| if a == "GetNATRSIPStatus" { ok("<NewNATEnabled>0</NewNATEnabled>") } else { usual(a, i) };
+    let slow = Duration::from_millis(400);
+    let short = HTTP_TIMEOUT + Duration::from_millis(300);
+    let mut home = Home::slow(slow, refuses).await;
+    home.poll().await;
+    home.number(Ok(7));
+    let f = home.poller.read_in_pause(Duration::from_secs(60)).await.facts.unwrap();
+    let refused = Some(NoFactCause::Refused);
+    assert_eq!((f.nat, f.no_value.nat, f.no_value.outside_addr, f.restart_number), (None, refused, refused, Some(7)));
+
+    // The next read of the first router is not whole, and waits for a pause with room.
+    home.pass(3600);
+    home.says(usual);
+    home.poll().await;
+    home.poller.read_in_pause(short).await;
+    home.poller.facts.behind = true;
+
+    let mut next = home.finds("localhost", slow, off).await;
+    next.poll().await;
+    next.number(Ok(9));
+    let mut pauses = 0;
+    let f = loop {
+        let read = next.poller.read_in_pause(short).await;
+        assert_eq!(read.router, "localhost");
+        assert_eq!(read.outside.is_some(), pauses % 2 == 0, "the first request is for the outside address");
+        pauses += 1;
+        if let Some(f) = read.facts {
+            break f;
+        }
+    };
+    assert!(pauses > 4, "one request in each pause: {pauses}");
+    assert_eq!((f.nat, f.no_value.nat, f.no_value.outside_addr, f.restart_number), (Some(false), None, None, Some(9)));
+
+    // An equal set of a third router is told: it is the word of another router.
+    next.pass(3600);
+    let mut third = next.finds("127.0.0.1", Duration::ZERO, off).await;
+    third.poll().await;
+    third.number(Ok(9));
+    let told = third.poller.read_in_pause(PAUSE).await;
+    assert_eq!((told.router.as_str(), told.facts), ("127.0.0.1", Some(f)));
+}
+
+/// The same router with a new port after its restart: the refusals and the last set stay, the new number is told
+/// with them (review f7), and the unfinished read starts again.
+#[tokio::test]
+async fn a_router_that_restarts_is_the_same_router() {
+    let refuses = |a: &str, i: u32| if a == "GetNATRSIPStatus" { fault(401) } else { usual(a, i) };
+    let mut home = Home::new(refuses).await;
+    home.poll().await;
+    home.number(Ok(7));
+    assert!(home.poller.read_in_pause(PAUSE).await.facts.is_some());
+    let mut home = home.finds("127.0.0.1", Duration::ZERO, usual).await;
+    home.poll().await;
+    home.number(Ok(8));
+    let f = home.poller.read_in_pause(PAUSE).await.facts.unwrap();
+    assert_eq!((f.restart_number, f.port_rules, f.no_value.nat), (Some(8), Some(2), Some(NoFactCause::Refused)));
+    assert_eq!(home.count("GetConnectionTypeInfo"), 0, "no read before its hour");
+    home.pass(3600);
+    home.pause().await;
+    assert_eq!((home.count("GetNATRSIPStatus"), home.count("GetConnectionTypeInfo")), (0, 1));
+
+    let mut home = Home::slow(Duration::from_millis(400), usual).await;
+    home.poll().await;
+    for _ in 0..2 {
+        home.poller.read_in_pause(HTTP_TIMEOUT + Duration::from_millis(300)).await;
+    }
+    assert_eq!(home.count("GetNATRSIPStatus"), 1);
+    home.number(Ok(9));
+    home.poller.read_in_pause(PAUSE).await;
+    assert_eq!(home.count("GetNATRSIPStatus"), 1, "from the start again");
+}
+
+/// Review f2: a text with an address in any form is no state and no model. Usual words stay.
+#[tokio::test]
+async fn a_text_of_the_router_with_an_address_is_not_in_the_sample() {
+    let read = async |text: &str| {
+        let body = ["NewWANAccessType", "NewPhysicalLinkStatus", "NewConnectionStatus", "NewLastConnectionError"]
+            .map(|t| format!("<{t}>{text}</{t}>"))
+            .concat();
+        let model = format!("<modelName>{text}</modelName>");
+        let mut home = Home::new(move |a, _| match a {
+            "GET" => ok(&format!("<root>{model}{COMMON}{LINE}</root>")),
+            _ => ok(&format!("{body}<NewUptime>5</NewUptime>")),
+        })
+        .await;
+        let s = home.poll().await;
+        [s.wan_access, s.phy_status, s.wan_status, s.last_error, s.model]
+    };
+    let with_addr = [
+        "10.77.0.2",
+        "Up 10.77.0.2",
+        "010.077.000.002",
+        "2001:db8::7",
+        "Connected 2001:db8::7",
+        "fe80::1",
+        "02:00:00:00:00:cc",
+        "02-00-00-00-00-CC",
+    ];
+    for text in with_addr {
+        assert_eq!(read(text).await, [const { None }; 5], "{text}");
+    }
+    for text in ["Connected", "Example GW-1000"] {
+        assert_eq!(read(text).await, [const { Some(()) }; 5].map(|s| s.map(|()| text.to_string())), "{text}");
+    }
+}
+
+/// Review f8: a service whose type or address does not fit into a request is not used. A good one after it is.
+#[test]
+fn a_service_with_a_text_that_ends_a_line_or_a_quote_is_not_used() {
+    let base = parse_http_url("http://127.0.0.1:5000/d.xml").unwrap();
+    let service = |stype: &str, ctrl: &str| format!("<service><serviceType>{stype}</serviceType><controlURL>{ctrl}</controlURL></service>");
+    let line = "urn:schemas-upnp-org:service:WANIPConnection:1";
+    let bad = [
+        (format!("{line}#AddPortMapping\"\r\nX: y"), "/i".to_string()),
+        (line.into(), "/i HTTP/1.1\r\nSOAPAction: \"x#AddPortMapping\"\r\nX: y".into()),
+        (line.into(), "/i\nx".into()),
+        (line.into(), "/i x".into()),
+        (format!("{line}'"), "/i".into()),
+        (format!("{line}<x"), "/i".into()),
+        (line.into(), "/i\u{7f}".into()),
+    ];
+    for (stype, ctrl) in bad {
+        let eps = crate::parse_igd_xml(&service(&stype, &ctrl), &base);
+        assert_eq!(eps.wan_conn, None, "{stype} {ctrl}");
+        let both = service(&stype, &ctrl) + &service(line, "/good?a=1&b=2");
+        assert_eq!(crate::parse_igd_xml(&both, &base).wan_conn, Some((line.to_string(), "/good?a=1&b=2".to_string())));
+    }
+}
+
+/// Review f11: a router does not get the whole list of requests without a pause.
+#[tokio::test(start_paused = true)]
+async fn the_requests_for_rules_have_a_gap() {
+    let mut home = Home::new(|a, i| if a == RULES { rule(i) } else { usual(a, i) }).await;
+    home.poll().await;
+    let gaps = super::super::limits::RULE_GAP * (MAX_PORT_RULES - 1);
+    let early = tokio::time::timeout(gaps - Duration::from_millis(1), home.poller.read_in_pause(PAUSE)).await;
+    assert!(early.is_err(), "the list ended after {} requests", home.count(RULES));
 }
