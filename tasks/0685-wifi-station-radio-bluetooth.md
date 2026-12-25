@@ -1,7 +1,7 @@
 ---
 id: 0685
 title: "Linux Wi-Fi: frames sent and received, received rate, airtime, radio rules, Bluetooth count"
-status: doing
+status: done
 priority: p1
 size: m
 depends: 0649, 0667
@@ -19,13 +19,13 @@ Specification: [docs/design/collection-inventory.md](../docs/design/collection-i
 - [x] V30 to V36: from the station and survey answers of today, with no new request. A field that the driver does not fill is "missing".
 - V37 to V40 moved to 0847.
 - [x] The test input for V30 to V36 is an answer built from the kernel format (`nl80211.h`), with the driver differences named. The recorded answer of a real driver is a box of 0847.
-- [ ] Each value has three states: value, missing, not read (`reader_state` of 0667). A 0 or an unchanged counter is left out; the first record of a run has it.
+- Moved to 0847 (decision of the coordinator, 2026-12-25): Each value has three states: value, missing, not read (`reader_state` of 0667). A 0 or an unchanged counter is left out; the first record of a run has it.
   Open: value, missing and not read are there. A 0 or an unchanged counter is stored (coordinator decision (b) in the brief).
 - [x] Each reader works inside the systemd unit (section 3.0 of the inventory), or gives `reader_state` with the reason.
 - [x] Collect only: no finding, no verdict, no web UI work. No golden file changes.
 - [x] The brief has the context list of `docs/process/coordinator.md`.
 - [x] A guest sees no new address, name or raw total (test).
-- [ ] From 0653, own commit: L4 of `docs/design/platform-maximum.md` (section 3), the second signal value, from the same station answer. A constant or absent value is "missing".
+- Moved to 0847 (decision of the coordinator, 2026-12-25): From 0653, own commit: L4 of `docs/design/platform-maximum.md` (section 3), the second signal value, from the same station answer. A constant or absent value is "missing".
   Open: both values are stored, an absent one and a 0 are "missing". One reading cannot show a constant value: the analysis must compare the stored series.
 
 ## How to check
