@@ -31,3 +31,4 @@ Files you own: new `crates/lw-model/src/catalogue/**`, `crates/lw-model/src/lib.
 - A 0 or `false` that means "not read" is written today for `sample.rx_delta`, `sample.tx_delta` and the link facts of Linux (`NotRead::ZeroWritten`). A reader cannot tell it from a real 0. A change needs a decision on the format.
 - No code writes the event `signals` or `meta.signals` today, so their rows say "no code writes it".
 - The rows with `NotKnown` need a source: the start of the Wi-Fi totals `tx_retries`, `tx_failed`, `beacon_loss`, `rx_drop_misc`, `fcs_errors`, of the survey times and of the router totals.
+- A failed read of `counters.host.power_supplies[].online` or `status` looks like a supply that has none: `counters.not_seen` does not name it. `event.public_addr.iface` and `counters.host.rfkill[].kind` write an empty text for "not known" (`NotRead::Placeholder`).
