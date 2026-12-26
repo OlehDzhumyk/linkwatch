@@ -1,6 +1,7 @@
 # Ethernet telemetry: bad cable, downshift, EEE (spec for task 0221)
 
 Status: accepted by the owner, 2026-12-23: option a for D1 to D5, and step E3 (raw values) is a collector and does not wait. E1 is done (0633). Docs only. Base: c0b2d260.
+Step E3 is task [0762](../../tasks/0762-cable-link-modes-and-energy-saving.md) now (open). Task 0221 is blocked and depends on 0762.
 Task: [0221](../../tasks/0221-n3-ethernet-phy-telemetry-over-ethtool-netlink.md), with the open items of the dropped task
 [0229](../../tasks/0229-n11-ethernet-cable-test-in-check-deep.md) (cable test).
 Kernel facts carry a mark [K1]..[K12]: the list with links and dates is section 8.
@@ -73,6 +74,7 @@ Two optional fields in `LinkCounters` (`crates/lw-model/src/model/run_counters.r
 - There is no field `downshift`. The rule compares two raw numbers in the core. A stored `false` would be
   wrong on `r8152`.
 - There is no `rx_frame_errors` field. The two Realtek drivers do not fill it [K5], and it costs 0.18 MB per day.
+  This is replaced: task 0686 (planned, not built) stores `rx_frame_errors`.
 - Nothing is written for a Wi-Fi path, on macOS and Windows, or on a kernel without the family. Such a line
   has the same bytes as today. A failed request adds its name to `not_seen` one time for each run.
 

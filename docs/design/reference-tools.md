@@ -223,7 +223,7 @@ A result outside a limit is a finding, not a failure of the owner's line. First 
 | **First session by hand** (section 5), and a short report without addresses. | The owner's yes for: root for `tcpdump` on the Linux computer, `tc` on `SRV`, installation of `irtt`, `iperf3`, `tshark`. |
 | **Capture as a witness in the fault lab.** | Belongs to tasks 0740 to 0748. Check first if the witness there already does it. |
 | **Store the send time of each echo**, so that pairs are exact. | A change of the session format. Only if the match by time fails for more than 1 %. |
-| **Second radio in monitor mode.** | Trial task 0559 exists. It needs an adapter. |
+| **Second radio in monitor mode.** | Trial task 0559 is dropped; no open task has it. It needs an adapter. |
 | **Decide about jitter:** define it (RFC 3393) or say in the docs that linkwatch has none. | Docs, or a new value. |
 
 **Privacy.** A capture contains addresses and the names that this computer asks for. Keep it on the computer, never in the repository, and delete it after the comparison. A report has only differences and counts.
