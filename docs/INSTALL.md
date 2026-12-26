@@ -644,12 +644,14 @@ sudo linkwatch support-report <session> --audience isp --lang uk --format md > t
 `html` or `json`. `--redact` sets what the report hides:
 
 - `strict`: the default for `isp` and `landlord`. It hides IP addresses, Wi-Fi names, the name of the
-  computer and the names of the points.
+  computer and the names of the points. It does not hide a building or room name of the site plan
+  in a note or in a router log line (task 0875).
 - `standard`: the default for `admin`. It shows these addresses and names.
 - `none`: only passwords, tokens and file paths are hidden.
 
 `strict` and `standard` also hide the device half of MAC addresses. The web UI uses the same defaults.
-Read the file before you send it: a note can hold a name that linkwatch does not know.
+Read the file before you send it: a note or a router log line can hold a name that linkwatch does
+not hide.
 
 ## Daily use
 
@@ -678,7 +680,8 @@ The file `/usr/share/doc/linkwatch/examples/linkwatch.toml` describes the keys.
    `failed: webhook returned HTTP 401` for a wrong token. It exits with code 1 when the push
    fails, and it prints no URL path and no token. It sends nothing while `enabled = false`.
    Without this test, the first push comes at the first outage of `min_outage_s` seconds or
-   more, or with a host alert (for example a lost clock sync). A wrong topic, token or port
+   more, with a host alert (for example a lost clock sync), or with a security event
+   (`security_events`, on by default). A wrong topic, token or port
    gives no push then: the service logs a line instead.
    To find it, run `journalctl -u linkwatch | grep "alert delivery failed"`.
 3. Mark a bad moment when you feel it. Use one of these:
