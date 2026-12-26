@@ -3,8 +3,8 @@
 //! JSON lines, of `meta.json` and of `heartbeat`; a path that leaves that list is data that an old
 //! session has and this version no longer reads.
 //!
-//! The list comes from the writer's own serializer, on samples with every field set. A struct literal
-//! below names every field, so a new field does not compile until it is set here, and
+//! The list comes from the writer's own serializer, on samples with every field set, one file per group
+//! in `compat_tests/`. A struct literal there names every field, so a new field does not compile until it is set here, and
 //! `the_samples_set_every_field` refuses an unset value (`skip_serializing_if` would hide it). A new
 //! record or event kind does not compile until `every_variant!` names it.
 
@@ -16,7 +16,13 @@ use std::collections::BTreeSet;
 use std::net::{Ipv4Addr, Ipv6Addr};
 
 mod counters;
+mod events;
+mod host;
 mod old_lines;
+mod sample;
+mod wifi;
+
+use events::{path_events, run_events};
 
 const SNAPSHOT: &str = include_str!("../../../testdata/compat/session-fields.txt");
 const IP: Ipv4Addr = Ipv4Addr::new(192, 0, 2, 1);
@@ -30,475 +36,22 @@ fn text() -> String {
     "x".into()
 }
 
-fn probe() -> ProbeResult {
-    let refused = Some(ProbeRefusal { by: RefusedBy::Own, icmp_type: 3, code: 1 });
-    ProbeResult { ok: true, rtt_ms: Some(1.0), err: Some(text()), server: Some(IP), host_ms: Some(1.0), refused }
-}
-
-fn multi() -> MultiResult {
-    MultiResult { ok: 1, of: 3, rtt_ms: Some(1.0), host_ms: Some(1.0) }
-}
-
-fn link() -> LinkState {
-    let v6 = Link6 { ipv6: Some(IP6), ipv6_dad_failed: true, gateway6: Some(IP6) };
-    LinkState {
-        present: true,
-        up: true,
-        carrier: true,
-        ipv4: Some(IP),
-        prefix_len: Some(24),
-        gateway: Some(IP),
-        rx_bytes: 1,
-        tx_bytes: 1,
-        v6,
-    }
-}
-
 fn fingerprint() -> NetworkFingerprint {
     NetworkFingerprint { gateway_ip: Some(IP), gateway_mac: Some(text()), subnet: Some(text()), bssids: vec![text()], isp_hop: Some(IP) }
 }
 
-/// In full on purpose, not from `base_sample`: a new field must stop the build here (task 0184).
-fn sample() -> Sample {
-    Sample {
-        v6: Sample6 {
-            gw6: Some(probe()),
-            net6: Some(multi()),
-            tcp6: Some(multi()),
-            dns6: Some(probe()),
-            dns6_class: Some(Dns6Class::Host),
-            state6: Some(PathState::Ok),
-        },
-        iface: text(),
-        role: IfaceRole::Wifi,
-        link: Some(link()),
-        gw: Some(probe()),
-        isp: Some(probe()),
-        net: multi(),
-        tcp: Some(multi()),
-        dns: Some(probe()),
-        rx_delta: Some(1),
-        tx_delta: Some(1),
-        state: PathState::Ok,
-        speedtest_active: true,
-        overrun: true,
-        scan_active: true,
-        scan_external: Some(true),
-        t: Some(at()),
-        freq_mhz: Some(5180),
-        dns_class: Some(DnsClass::Router),
-        dns_answer: Some(DnsAnswer::Servfail),
-        dns_used: Some(true),
-        pkt_delta: Some(1),
-    }
-}
-
-fn station() -> WifiStation {
-    WifiStation {
-        iface: text(),
-        connected: true,
-        bssid: Some(text()),
-        ssid: Some(text()),
-        freq_mhz: Some(5180),
-        channel: Some(36),
-        width_mhz: Some(80),
-        signal_dbm: Some(-50),
-        signal_avg_dbm: Some(-50),
-        tx_bitrate_mbps: Some(1.0),
-        rx_bitrate_mbps: Some(1.0),
-        tx_retries: Some(1),
-        tx_failed: Some(1),
-        beacon_loss: Some(1),
-        connected_s: Some(1),
-        power_save: Some(true),
-        tx_mcs: Some(1),
-        tx_nss: Some(1),
-        tx_rate_width_mhz: Some(20),
-        expected_tput_mbps: Some(1.0),
-        beacon_rx: Some(1),
-        rx_drop_misc: Some(1),
-        chain_signal_dbm: Some(vec![-50]),
-        inactive_ms: Some(1),
-        fcs_errors: Some(1),
-        tx_packets: Some(1),
-        rx_packets: Some(1),
-        tx_bytes: Some(1),
-        rx_bytes: Some(1),
-        rx_mcs: Some(1),
-        rx_nss: Some(1),
-        rx_rate_width_mhz: Some(20),
-        rx_guard_ns: Some(800),
-        chain_signal_avg_dbm: Some(vec![-50]),
-        wmm: Some(true),
-        mfp: Some(true),
-        short_slot: Some(true),
-        dtim_period: Some(1),
-        tx_class_frames: Some(class_counts()),
-        tx_class_retries: Some(class_counts()),
-        tx_class_failed: Some(class_counts()),
-        tx_airtime_us: Some(1),
-        rx_airtime_us: Some(1),
-        ack_signal_avg_dbm: Some(-50),
-        beacon_signal_avg_dbm: Some(-50),
-    }
-}
-
-fn class_counts() -> TxClassCounts {
-    TxClassCounts { be: Some(1), bk: Some(1), vi: Some(1), vo: Some(1), other: Some(1) }
-}
-
-fn survey() -> SurveyEntry {
-    SurveyEntry {
-        freq_mhz: 5180,
-        in_use: true,
-        noise_dbm: Some(-90),
-        active_ms: Some(1),
-        busy_ms: Some(1),
-        rx_ms: Some(1),
-        tx_ms: Some(1),
-        ext_busy_ms: Some(1),
-        bss_rx_ms: Some(1),
-        scan_ms: Some(1),
-    }
-}
-
-fn channel_load() -> ChannelLoad {
-    ChannelLoad {
-        iface: text(),
-        freq_mhz: 5180,
-        noise_dbm: Some(-90),
-        busy_pct: 1.0,
-        rx_pct: Some(1.0),
-        tx_pct: Some(1.0),
-        interval_ms: 1,
-        ext_busy_pct: Some(1.0),
-        bss_rx_pct: Some(1.0),
-    }
-}
-
-fn scan() -> ScanReport {
-    let bss = ScanBss {
-        bssid: text(),
-        ssid: Some(text()),
-        freq_mhz: 5180,
-        channel: Some(36),
-        width_mhz: Some(80),
-        signal_dbm: Some(-50.0),
-        seen_ms_ago: Some(1),
-        associated: true,
-        security: Some(text()),
-        wps: true,
-        pmf: Some(text()),
-        bss_load_stations: Some(1),
-        bss_load_util_255: Some(1),
-        // Never in a record (task 0570): a line with this field fails the compare of the lines.
-        password: crate::model::WifiPassword::Yes,
-    };
-    ScanReport { iface: text(), bss: vec![bss], fresh: true, reason: Some(text()) }
-}
-
-fn speed() -> SpeedResult {
-    SpeedResult {
-        iface: text(),
-        url: text(),
-        bytes: 1,
-        secs: 1.0,
-        mbps: Some(1.0),
-        mbps_all: Some(1.0),
-        warmup_excluded_s: Some(1.0),
-        err: Some(text()),
-        tcp: Some(SpeedTcp { min_rtt_ms: 1.0, rcv_rtt_ms: Some(1.0), out_of_order: 1, segments_in: 1, rcv_mss: 1, pmtu: 1 }),
-    }
-}
-
-fn host() -> HostSample {
-    HostSample {
-        cpu_pct: Some(1.0),
-        load1: Some(1.0),
-        mem_used_pct: Some(1.0),
-        mem_avail_mb: Some(1),
-        disk_free_bytes: Some(1),
-        temp_c: Some(1.0),
-        rpi_throttled: Some(1),
-        throttled: true,
-        clock_synced: Some(true),
-        clock_offset_ms: Some(1.0),
-        clock_max_error_ms: Some(1.0),
-        wifi_power_save: [(text(), true)].into(),
-        on_battery: Some(true),
-        power_profile: Some(text()),
-        tunnel_up: Some(true),
-        vpn_default_route: Some(true),
-    }
-}
-
-fn router() -> RouterSample {
-    RouterSample {
-        source: Some(text()),
-        model: Some(text()),
-        wan_access: Some(text()),
-        phy_status: Some(text()),
-        wan_status: Some(text()),
-        last_error: Some(text()),
-        uptime_s: Some(1),
-        link_down_mbps: Some(1.0),
-        link_up_mbps: Some(1.0),
-        wan_rx_mbps: Some(1.0),
-        wan_tx_mbps: Some(1.0),
-        wan_rx_pps: Some(1.0),
-        wan_tx_pps: Some(1.0),
-        no_rate: NoRates {
-            rx_mbps: Some(NoRateCause::NoTotal),
-            tx_mbps: Some(NoRateCause::NoTotal),
-            rx_pps: Some(NoRateCause::NoTotal),
-            tx_pps: Some(NoRateCause::NoTotal),
-        },
-        bytes_saturated: true,
-        wan_rx_bytes: Some(1),
-        wan_tx_bytes: Some(1),
-        wan_rx_pkts: Some(1),
-        wan_tx_pkts: Some(1),
-        counter_reset: Some(true),
-    }
-}
-
-fn lan() -> LanSample {
-    LanSample { iface: text(), prefix_len: Some(24), probed: 1, ping_alive: 1, arp_alive: 1, unique_seen: 1 }
-}
-
-/// The events about one path or the radio.
-fn path_events() -> Vec<EventKind> {
-    use EventKind::*;
-    vec![
-        StateChange { iface: text(), from: PathState::Ok, to: PathState::Ok, prev_duration_s: 1.0 },
-        VerdictChange { from: Verdict::AllOk, to: Verdict::Dns, prev_duration_s: 1.0, host_stalled: true },
-        // The marks of the stored form (`verdict_stored`).
-        VerdictChange { from: Verdict::RouterOrBeyond, to: Verdict::RouterOrBeyond, prev_duration_s: 1.0, host_stalled: true },
-        LinkChange { iface: text(), from: link(), to: link() },
-        Roam { iface: text(), from_bssid: Some(text()), to_bssid: Some(text()), not_before: Some(at()) },
-        ChannelChange { iface: text(), from_mhz: Some(5180), to_mhz: Some(5200), not_before: Some(at()) },
-        Reconnect { iface: text(), bssid: Some(text()), not_before: Some(at()) },
-        WifiDisconnect {
-            iface: text(),
-            bssid: Some(text()),
-            reason_code: Some(1),
-            reason: Some(text()),
-            by_ap: Some(true),
-            timed_out: true,
-        },
-    ]
-}
-
-/// The events about the run, the host and the network.
-fn run_events() -> Vec<EventKind> {
-    use EventKind::*;
-    vec![
-        Start { version: text(), gap_s: Some(1.0), boot_id: text(), prev_boot_id: Some(text()) },
-        Stop { reason: text() },
-        ClockJump { wall_delta_s: 1.0, mono_delta_s: 1.0 },
-        SuspendGap { secs: 1.0 },
-        DroppedRecords { count: 1 },
-        TaskRestart { task: text(), error: text() },
-        DiskPressure { free_bytes: 1, mode: text() },
-        Note { text: text() },
-        HostAlert { alert: HostAlertKind::HighCpu, detail: text(), iface: Some(text()), cause: Some(HostAlertCause::Gone) },
-        Security { detector: text(), severity: text(), iface: Some(text()), detail: text() },
-        NetworkInfo { fingerprint: fingerprint() },
-        Rtnl(RtnlEvent {
-            change: RtnlChange::Gap,
-            iface: Some(text()),
-            family: Some(IpFamily::V4),
-            gateway_mac_hash: Some(text()),
-            lost: Some(1),
-        }),
-        DhcpLease(DhcpLeaseEvent {
-            iface: text(),
-            lease: Some(LeaseInfo {
-                source: LeaseSource::Networkd,
-                server: Some(LeaseHost { role: HostRole::Public, addr: Some(IP) }),
-                dns: vec![LeaseHost { role: HostRole::Public, addr: Some(IP) }],
-                start: Some(at()),
-                lease_s: Some(1),
-                renew_s: Some(1),
-                rebind_s: Some(1),
-            }),
-            changed: vec![LeaseField::Server],
-            prev_server: Some(LeaseHost { role: HostRole::Public, addr: Some(IP) }),
-            not_seen: Some(LeaseNotSeen::NoFile),
-        }),
-        Uevent(UeventEvent {
-            action: UeventAction::Gap,
-            subsystem: Some(UeventSubsystem::Net),
-            iface: Some(text()),
-            driver: Some(text()),
-            lost: Some(1),
-        }),
-        NetworkChange(crate::model::NetworkChange { iface: text(), step: TargetStep::Ssid }),
-        Retention(RetentionEvent {
-            clock: RetentionClock::Hold,
-            since: Some(at()),
-            until: Some(at()),
-            ahead_days: Some(1),
-            age_backlog_days: 1,
-            deleted: vec![RetentionDeletion { session: text(), day: at().date_naive(), rule: RetentionRule::Age, bytes: 1, bundle: true }],
-            over_budget_bytes: Some(1),
-            ahead_at: Some(at()),
-        }),
-        LogFact(crate::model::LogFact {
-            template: LogTemplate::FirmwareRestart,
-            at: Some(at()),
-            driver: Some(text()),
-            iface: Some(text()),
-            role: Some(IfaceRole::Wifi),
-            reason_code: Some(1),
-            why: Some(LogNotSeen::Permission),
-        }),
-        Readiness { level: StartReadiness::GoWithCaveats },
-        EvidenceLevel(EvidenceLevelEvent {
-            level: crate::model::EvidenceLevel::Deep,
-            configured: crate::model::EvidenceLevel::Diagnose,
-            until: Some(at()),
-            why: LevelWhy::RuntimeSet,
-            not_met: vec![LevelSource::Journal],
-        }),
-        Unknown,
-    ]
-    .into_iter()
-    .chain(trace_events())
-    .chain(manager_events())
-    .collect()
-}
-
-/// The network manager event (task 0426).
-fn manager_events() -> Vec<EventKind> {
-    use EventKind::*;
-    vec![Manager(crate::model::ManagerEvent {
-        source: crate::model::ManagerSource::NetworkManager,
-        change: crate::model::ManagerChange::DeviceState,
-        iface: Some(text()),
-        role: Some(IfaceRole::Wifi),
-        new_state: Some(1),
-        old_state: Some(1),
-        reason: Some(1),
-        disconnect_reason: Some(1),
-        auth_status: Some(1),
-        assoc_status: Some(1),
-        roam_ms: Some(1),
-        state: Some(crate::model::ManagerState::Routable),
-        why: Some(crate::model::ManagerNotSeen::Permission),
-        lost: Some(1),
-    })]
-}
-
-/// The trace and Path MTU events of level `deep` (task 0226), and the events added after it.
-fn trace_events() -> Vec<EventKind> {
-    use EventKind::*;
-    vec![
-        PathTrace(crate::model::PathTrace {
-            iface: text(),
-            trigger: TraceTrigger::Incident,
-            onset: Some(at()),
-            state: Some(PathState::WanDown),
-            target: IP,
-            stop: TraceStop::Silent,
-            duration_ms: 1,
-            hops: vec![TraceHop {
-                ttl: 1,
-                class: HopClass::Public,
-                addr: Some(IP),
-                sent: 3,
-                answered: 1,
-                kind: Some(HopAnswer::TimeExceeded),
-                rtt_ms: Some(1.0),
-                other: true,
-            }],
-            error: Some(text()),
-        }),
-        Pmtu(PmtuEvent {
-            iface: text(),
-            trigger: PmtuTrigger::LinkChange,
-            target_role: PmtuRole::Gateway,
-            sizes: vec![PmtuSize { size: 1500, sent: 3, answered: 0, local_emsgsize: true, frag_needed_mtu: Some(1492) }],
-            error: Some(text()),
-        }),
-        Mark(crate::model::Mark { id: text(), at: at(), source: MarkSource::Web, note: Some(text()), late: true }),
-        PublicAddr(PublicAddrEvent { iface: text(), source: PublicAddrSource::Stun, hash: text(), class: PublicAddrClass::Cgnat }),
-        Signals(signals()),
-        ReaderState(crate::model::ReaderStateEvent {
-            reader: crate::model::ReaderName::DnsServers,
-            iface: Some(text()),
-            state: crate::model::ReaderState::Failed,
-            why: Some(crate::model::ReaderWhy::Permission),
-            changes: Some(1),
-            since: Some(at()),
-            left_out_ipv6: Some(1),
-            left_out_port: Some(1),
-        }),
-        RadioNotice(crate::model::RadioNoticeEvent {
-            notice: crate::model::RadioNotice::Gap,
-            iface: Some(text()),
-            packets: Some(1),
-            of: Some(crate::model::RadioNotice::PacketLoss),
-            lost: Some(1),
-        }),
-        RouterFacts(router_facts()),
-        ReplyTtl(crate::model::ReplyTtl {
-            iface: text(),
-            probe: crate::model::EchoKind::Gw,
-            index: 1,
-            tick: at(),
-            ttl: 1,
-            before: Some(1),
-            left_out: Some(1),
-        }),
-        LateReply(crate::model::LateReply {
-            iface: text(),
-            probe: crate::model::EchoKind::Gw,
-            index: 1,
-            tick: at(),
-            rtt_ms: 1.5,
-            left_out: Some(1),
-        }),
-    ]
-}
-
-fn router_facts() -> crate::model::RouterFactsEvent {
-    use crate::model::NoFactCause::*;
-    crate::model::RouterFactsEvent {
-        iface: Some(text()),
-        nat: Some(true),
-        connection: Some(crate::model::RouterConnection::Routed),
-        idle_disconnect_s: Some(1),
-        port_rules: Some(64),
-        port_rules_at_least: true,
-        ipv6_firewall: Some(true),
-        ipv6_pinholes: Some(true),
-        restart_number: Some(1),
-        no_value: crate::model::NoFacts {
-            outside_addr: Some(Refused),
-            nat: Some(NotOffered),
-            connection: Some(NoValue),
-            idle_disconnect_s: Some(NoAnswer),
-            port_rules: Some(NotAsked),
-            ipv6_firewall: Some(Refused),
-            ipv6_pinholes: Some(Refused),
-            restart_number: Some(NotOffered),
-        },
-    }
-}
-
 fn records() -> Vec<Record> {
     let mut v = vec![
-        Record::Sample(sample()),
-        Record::Wifi(station()),
-        Record::Survey { iface: text(), entries: vec![survey()] },
-        Record::ChannelLoad(channel_load()),
-        Record::Scan(scan()),
-        Record::Speed(speed()),
+        Record::Sample(sample::sample()),
+        Record::Wifi(wifi::station()),
+        Record::Survey { iface: text(), entries: vec![wifi::survey()] },
+        Record::ChannelLoad(wifi::channel_load()),
+        Record::Scan(wifi::scan()),
+        Record::Speed(host::speed()),
         Record::Heartbeat { uptime_s: 1.0 },
-        Record::Host(host()),
-        Record::Router(router()),
-        Record::Lan(lan()),
+        Record::Host(host::host()),
+        Record::Router(host::router()),
+        Record::Lan(host::lan()),
         Record::Counters(counters::counters()),
         Record::Unknown,
     ];
@@ -626,7 +179,7 @@ fn session_fields_change_only_by_adding() {
 fn the_samples_set_every_field() {
     for sample in records().iter().map(|r| format!("{r:?}")).chain([format!("{:?}", meta())]) {
         for unset in ["None", "false", "[]", "{}"] {
-            assert!(!sample.contains(unset), "set every field in crates/lw-store/src/compat_tests.rs ({unset}): {sample}");
+            assert!(!sample.contains(unset), "set every field in crates/lw-store/src/compat_tests/ ({unset}): {sample}");
         }
     }
 }
@@ -637,7 +190,7 @@ macro_rules! every_variant {
     ($samples:expr, $($variant:pat => $name:literal),+ $(,)?) => {{
         let seen: BTreeSet<&str> = $samples.iter().map(|s| match s { $($variant => $name),+ }).collect();
         let missing: Vec<&str> = [$($name),+].into_iter().filter(|n| !seen.contains(n)).collect();
-        assert!(missing.is_empty(), "add a sample to crates/lw-store/src/compat_tests.rs for: {missing:?}");
+        assert!(missing.is_empty(), "add a sample to crates/lw-store/src/compat_tests/ for: {missing:?}");
     }};
 }
 

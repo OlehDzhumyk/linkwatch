@@ -1,7 +1,8 @@
 //! The guest rules of the events: what a reader that is not the owner loses of each event kind.
 //! Every kind and every field is named, with no `_` arm and no `..` (see the parent module).
 
-use super::{drop_network_addresses, hide_addresses, scrub_in_place};
+use super::meta::drop_network_addresses;
+use super::{hide_addresses, scrub_in_place};
 use crate::api::guest_names::GuestNames;
 use crate::model::{
     DhcpLeaseEvent, EventKind, EvidenceLevelEvent, LateReply, LeaseHost, LeaseInfo, LogFact, ManagerEvent, Mark, NetworkChange, PathTrace,

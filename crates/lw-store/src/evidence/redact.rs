@@ -1,6 +1,8 @@
 //! The one copy rule of a bundle (ADR 0018 D5): an allow-list per record type and per `EventKind`.
 //!
-//! The rules of the records are in `redact/records.rs`, the rules of the events in `redact/events.rs`.
+//! `redact/records.rs` names each record type; the rules of its fields are in one file per group
+//! (`redact/sample.rs`, `wifi.rs`, `host.rs`, `counters.rs` with `transport.rs` and `cpu.rs`). The
+//! rules of the events are in `redact/events.rs`.
 //! No text that a person or a log wrote is copied; SSIDs are removed; BSSIDs become `apN` (own AP)
 //! and `nbN` (neighbour) names per bundle; addresses become roles (`self`, `gateway`, `dns_router`,
 //! `lan`, `reserved`, `dns_public`); public trace hops become `pubN` names per bundle (task 0226);
@@ -8,7 +10,7 @@
 //!
 //! **To add a field or a kind** (task 0751): the build stops in the rule files until you name it.
 //! 1. A number, a flag, a time or a code of ours that a reader needs: name it in the pattern and add
-//!    one line in the copy. Absent must stay absent:
+//!    one line in the copy (in a `put_each!` list the name is enough). Absent must stay absent:
 //!    - `put`: the usual one; `None` is left out, `false` and 0 stay.
 //!    - `put_true`: a flag that the session line leaves out when it is `false`.
 //!    - `put_read`: a value that the session line writes as `null` when nobody read it.
@@ -24,12 +26,31 @@
 //! Never write `..` or a `_` arm in the rule files: then the build does not stop. A record type or
 //! kind of a newer version (`Unknown`) is copied as `{ts, type}` only.
 
+/// Puts each named field of a struct under its own name, for a group that is copied almost whole:
+/// `put_each!(o, c, IpCounters { a, b, c: _ })`. A field with `: _` stays out of the bundle (say why).
+/// Each field must be named, and `..` does not parse. The compiler says "pattern requires `..`" here for
+/// a field that a list does not name: add the field to that list, never `..` to this pattern.
+macro_rules! put_each {
+    (@one $o:ident, $field:ident) => { $o.put(stringify!($field), $field) };
+    (@one $o:ident, $field:ident _) => { $o };
+    ($o:expr, $from:expr, $group:ident { $($field:ident $(: $out:tt)?),+ $(,)? }) => {{
+        let $group { $($field $(: $out)?),+ } = $from;
+        let o = $o;
+        $(let o = put_each!(@one o, $field $($out)?);)+
+        o
+    }};
+}
+
 mod codes;
+mod counters;
 mod cpu;
 mod events;
+mod host;
 mod probe;
 mod records;
+mod sample;
 mod transport;
+mod wifi;
 
 use crate::model::{Audience, Envelope, EventKind, HopClass, Link6, LinkState, Record, alias_mac_names, alias_names, mask_text};
 use chrono::{DateTime, Utc};
