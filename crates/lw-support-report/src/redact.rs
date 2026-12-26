@@ -1,6 +1,6 @@
 //! Redaction of free text in the support pack: paths, tokens and the device half of MACs;
-//! IPv4 and IPv6 addresses, SSIDs, the host name and the point names in strict mode. Addresses, MACs and SSIDs go
-//! through the one masker of free text, `lw_model::mask_text` (task 0492).
+//! IPv4 and IPv6 addresses, SSIDs, the host name and the point names in strict mode. Addresses,
+//! MACs and SSIDs go through the one masker of free text, `lw_model::mask_text` (task 0492).
 
 mod paths;
 #[cfg(test)]
@@ -78,9 +78,9 @@ impl Redactor {
     }
 
     /// Strict: the sessions with the point label of the pack as their name, because the findings of
-    /// a comparison name each session. `None` at the other levels: the names stay.
+    /// a comparison name each session. `None` for one session and at the other levels.
     pub(super) fn name_sessions(&self, sessions: &[SessionResult], word: &str) -> Option<Vec<SessionResult>> {
-        (self.level == RedactionLevel::Strict).then(|| {
+        (self.level == RedactionLevel::Strict && sessions.len() > 1).then(|| {
             let mut out = sessions.to_vec();
             for (idx, s) in out.iter_mut().enumerate() {
                 s.label = self.point_label(idx, "", word);
