@@ -17,7 +17,8 @@ Rules for every module:
 - Every timeout is explicit. Nothing may hang forever.
 - Dependency stack (pure Rust, except `ring`): tokio(full), serde, serde_json, toml, anyhow, thiserror,
   tracing, tracing-subscriber, socket2(all), libc, netlink-sys, nix, clap, futures, chrono,
-  axum 0.8, flate2, fd-lock, sd-notify, uuid, tokio-stream (+ tempfile, ts-rs in dev). Optional,
+  axum 0.8, flate2, fd-lock, sd-notify, uuid, tokio-stream, zbus, hyper, hyper-util, tower-service,
+  qrcodegen, sha2, getrandom (+ tempfile, ts-rs in dev). Optional,
   by cargo feature: `router-audit` = md-5, snmp2 (crypto-rust); `cve` and `alerts` = rustls,
   ring, tokio-rustls, webpki-roots (the crate `lw-tls`, built only with one of them). All three
   features are in `default`. `cargo build --no-default-features` at the root builds no TLS crate and no SNMP crate. Only
@@ -188,6 +189,8 @@ The unit, the base, the period, the form of "not read" and the first reader of e
   counted in `gap` when the name does not come. Its `ts` and `mono_ns` are of the write,
   as for each line, so it can be late, and stand after a later `disconnect`. **The delay is not stored.** The lookups run one after
   the other, at most 2 s each, and one answer is for all codes of its device. So with one device the delay is at most about 2 s.
+  When the sender of the signal is not known yet, the reader first asks the bus who owns the name of the source,
+  also at most 2 s (`Check::Ask`, `crates/lw-sense/src/managers/inbox.rs`). Then the delay is at most about 4 s.
   With more devices a code also waits for the lookups before its own: the list holds 30 codes, so at most about 60 s for 30
   devices. The lookups and health calls for other events hold the reader and add to it, at most 2 s for each call. These times
   do not count a sleep: when the computer sleeps during the lookup, the line has a time after the sleep, so the delay is longer
@@ -454,7 +457,9 @@ pub async fn serve_on_with_opts(listener: TcpListener, ..., opts: WebRouterOpts,
 //        /api/report/export?session=&format=md|json, /api/compare?sessions=...&tolerance_s=&format=json|md,
 //        /api/support-report?sessions=&audience=&lang=&redact=&format=&tolerance_s=,
 //        /api/sessions/{id}/summary, /api/sessions/{id}/events, /api/live (SSE),
-//        /api/control, /api/router/audit, /api/advice
+//        /api/control, /api/router/audit, /api/advice,
+//        /api/limits, /api/stats, /api/sessions/{id}/evidence, /api/sessions/{id}/evidence/{key},
+//        /api/pair, /api/credentials, /api/home, /api/level, /api/marks
 //        A reader that is not the owner (task 0840) gets neutral place ids (building-1/unit-1/room-2,
 //        place-1), no label, and session ids <UTC stamp>, or <UTC stamp>.<16 hex> when two or more
 //        sessions have this stamp (a random key of the process: the id can end at a restart). These
@@ -462,6 +467,9 @@ pub async fn serve_on_with_opts(listener: TcpListener, ..., opts: WebRouterOpts,
 //        `Reader` first.
 //   POST /api/control/session, /api/control/cancel, /api/router/probe, /api/router/cve
 //        (POST mutations require [web] token + SameOrigin + application/json + rate limit)
+//   POST /api/pair/approve, /api/pair/match, /api/pair/reject, /api/credentials/revoke, /api/home,
+//        /api/host/link, /api/start-check, /api/level, /api/mark
+//        (who may call and the limits differ by route: each handler has its own checks)
 // UI: 4-tab layout (Now, Sessions, Map, Diagnostics), dark/light auto theme, extensible i18n (EN/UK), interactive tooltips.
 // Web bind failure (port in use) => log error, monitor keeps running.
 ```
