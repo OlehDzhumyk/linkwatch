@@ -124,3 +124,22 @@ fn a_name_does_not_change_the_words_and_times_of_linkwatch() {
         assert!(got.security_notes.iter().any(|n| n.ends_with(" for [host].example")), "{:?}", got.security_notes);
     }
 }
+
+/// The note of a session that the network opened names the session before by its id, and an id
+/// ends with its point (`lw_run::session_choice::network_note`). That session is not in the pack,
+/// so its point is no stored name.
+#[test]
+fn a_session_id_in_a_note_keeps_only_its_time_stamp() {
+    let names = strict(&[named("Study", "narwhal", "Zebra")]);
+    for (id, stamp) in [
+        ("20261201T101010Z_Lynx_Attic", "20261201T101010Z"),
+        ("20261201T101010Z_room-12", "20261201T101010Z"),
+        ("20261201T101010Z", "20261201T101010Z"),
+        ("20261201T101010Z-2", "20261201T101010Z-2"),
+    ] {
+        let note = |id: &str| format!("network differs from session {id}: path wlo1, SSID");
+        assert_eq!(names.free_text(&note(id)), note(stamp));
+        let standard = Redactor::new(RedactionLevel::Standard, &[]);
+        assert_eq!(standard.free_text(&note(id)), note(id), "standard shows the points");
+    }
+}

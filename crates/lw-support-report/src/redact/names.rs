@@ -39,6 +39,24 @@ pub(super) fn add(names: &mut Vec<Name>, raw: &str, mark: char) {
     }
 }
 
+/// The form of the time stamp that starts a session id (`20261201T101010Z`): `0` is a digit.
+const STAMP: &[u8] = b"00000000T000000Z";
+
+/// `text` with only the time stamp of each session id: the id ends with the name of its point. The
+/// note of a session names the session before it, and that point can be in no session of the pack.
+pub(super) fn cut_session_ids(text: &str) -> String {
+    let (mut out, mut rest) = (String::with_capacity(text.len()), text);
+    while let Some(at) = rest.find('Z') {
+        let (head, tail) = rest.split_at(at + 1);
+        out.push_str(head);
+        let is_stamp = head.len() >= STAMP.len()
+            && head.bytes().rev().zip(STAMP.iter().rev()).all(|(b, form)| if *form == b'0' { b.is_ascii_digit() } else { b == *form });
+        let in_id = |c: char| c.is_ascii_alphanumeric() || matches!(c, '_' | '-');
+        rest = if is_stamp && tail.starts_with('_') { tail.trim_start_matches(in_id) } else { tail };
+    }
+    out + rest
+}
+
 /// `text` with the mark of each name in the place of the name.
 pub(super) fn put_marks(text: &str, names: &[Name]) -> String {
     let (mut out, mut pos) = (String::with_capacity(text.len()), 0);

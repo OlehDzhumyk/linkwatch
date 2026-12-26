@@ -49,7 +49,10 @@ impl Redactor {
     /// The same for a text of a person or of another device (a note, a router log line): strict also
     /// hides the names of the computer, the Wi-Fi networks and the points of the sessions.
     pub(super) fn free_text(&self, raw: &str) -> String {
-        self.hide(raw, &self.names)
+        match self.level {
+            RedactionLevel::Strict => self.hide(&names::cut_session_ids(raw), &self.names),
+            RedactionLevel::Standard | RedactionLevel::None => self.hide(raw, &[]),
+        }
     }
 
     /// A line of linkwatch that ends with, or holds, the words `foreign` of another device: only

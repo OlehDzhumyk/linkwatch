@@ -119,7 +119,7 @@ Each scenario defines **Trigger**, **Branching Outcomes**, **Observed Signals**,
 - **Trigger:** Operator sends evidence outside the household (`Support`, landlord, neighbor, GitHub issue).
 - **Branches:**
   - *D9a (Raw Web UI screenshot or unfiltered `scp` folder):* Leaks LAN topology, device MACs, hostnames, SSIDs, or tokens.
-  - *D9b (`support-report` redaction pipeline):* Built. `standard` (the default) hides the device half of MAC addresses, paths and tokens; it keeps Wi-Fi names and IP addresses. `strict` hides these too, with the host name and the point labels. Both keep the times and the numbers.
+  - *D9b (`support-report` redaction pipeline):* Built. `standard` (the default for `admin`) hides the device half of MAC addresses, paths and tokens; it keeps Wi-Fi names and IP addresses. `strict` (the default for `isp` and `landlord`) hides these too, with the host name and the point labels. Both keep the times and the numbers.
 
 ### D10. In-Place Upgrade & Config Schema Evolution
 - **Trigger:** User upgrades binary/`.deb` on a running probe after schema or Web UI changes.

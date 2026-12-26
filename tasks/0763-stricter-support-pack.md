@@ -31,13 +31,12 @@ Files you own: `crates/lw-support-report/src/**`, `src/main.rs`, `src/cli/**` (o
 
 ## Blocked by
 
-Two files outside the owned list need one line each; without them two tests are red.
+One line in one file, which waits for the owner; its test `compat_tests::cli_changes_only_by_adding` is red until then.
 
 - `testdata/compat/cli.txt`: remove `support-report --redact default=standard`. The default now depends on the reader, so the option has no fixed one. The test asks for an owner decision for each removed line.
-- `crates/lw-web/src/guest_trace_tests.rs`, `a_guest_gets_no_home_value_from_the_support_report`: add `&redact=standard` to the URL. The test checks that the owner still sees the planted values; the owner now sees them only by choice.
 
 ## Follow-ups
 
-- `docs/DEPLOYMENT-SCENARIOS.md` (D9b) and `docs/ROADMAP.md` still say that `standard` is the default.
 - In a strict pack, two sessions of one point are "Point A" and "Point B" in the table and the comparison, while the before/after line names only the first. It was so before this task, but strict is now the default.
 - A strict pack hides in notes only the names that the sessions store, in any letter case. A name with another ending (a Ukrainian case form), or a name that no session has, stays.
+- The support dialog (`src/web/ui/src/support.ts`): when the load after a change of the audience fails, the level list keeps the level of the audience before (review r1 f7).
