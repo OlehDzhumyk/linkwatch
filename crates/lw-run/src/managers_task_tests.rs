@@ -73,8 +73,8 @@ struct Script {
 
 impl Bus for Script {
     fn now(&self) -> MadeAt {
-        // ak-allow(test-wall-clock): the paused clock, no real time until 2027-03-25
-        MadeAt { ts: chrono::DateTime::UNIX_EPOCH, mono_ns: self.start.elapsed().as_nanos() as u64 }
+        let time = self.start.elapsed(); // ak-allow(test-wall-clock): the paused clock, no real time until 2027-03-25
+        MadeAt { ts: chrono::DateTime::UNIX_EPOCH, mono_ns: time.as_nanos() as u64 }
     }
     async fn next(&mut self) -> Option<anyhow::Result<Received>> {
         loop {

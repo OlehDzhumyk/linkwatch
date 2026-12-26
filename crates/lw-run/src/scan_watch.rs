@@ -135,7 +135,7 @@ impl ScanWatch {
 
     /// The scans of the tick that ran from `from` to `to` (monotonic).
     ///
-    /// The listener looks for a new index some times in a second only. After a reload of the driver it is deaf until
+    /// The listener looks for a new index two times in a second only. After a reload of the driver it is deaf until
     /// then, and its map has the old index. So the tick checks the index itself: when it is another one, or the
     /// interface is gone, only a scan of another program that was heard is known, not "no scan" (task 0841).
     pub(crate) fn of_tick(&self, from: Duration, to: Duration) -> TickScans {

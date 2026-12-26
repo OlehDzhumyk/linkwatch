@@ -1,6 +1,6 @@
 //! The signals of the match rules, each with its sender checked (`senders`). The caller can drop [`Inbox::next`] at each
 //! wait and call it again: no signal is lost, and a question to the bus about an owner goes on. It does not start again:
-//! a caller that comes back each second would make the 2 s of a call without an answer longer and longer (task 0845).
+//! a caller that comes back each second would make the at most 2 s of a call longer and longer (task 0845).
 
 use super::Received;
 use super::senders::{Check, Senders, Unknown};
@@ -78,7 +78,8 @@ mod tests {
     #[tokio::test]
     async fn a_reader_that_comes_back_waits_for_the_same_owner_call() {
         let msg = Message::signal("/a", NM_DEVICE, "StateChanged").sender(":1.5").build(&(30u32, 100u32, 38u32)).unwrap();
-        let mut inbox = Inbox::new(futures::stream::iter([Ok(msg)]), Senders::default(), Instant::now());
+        let start = Instant::now(); // ak-allow(test-wall-clock): the test reads no time until 2027-03-25
+        let mut inbox = Inbox::new(futures::stream::iter([Ok(msg)]), Senders::default(), start);
         let (answer, bus) = oneshot::channel::<Owner>();
         let (calls, bus) = (Cell::new(0), RefCell::new(Some(bus)));
         let owner_of = |_| {
