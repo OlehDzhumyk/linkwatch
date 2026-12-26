@@ -159,8 +159,14 @@ impl ScanWatch {
                 Hears::Since(opened) if tracker.external_since(idx, opened, from, to) => {
                     scans.known.insert(name.clone(), Some(true));
                 }
-                // An open scan began after the open. An ended one can be older: only its time after the open counts.
-                Hears::Since(opened) => scans.only_ours.extend(tracker.during(idx, from.max(opened), to).map(|_| name.clone())),
+                Hears::Since(opened) => {
+                    // Not at `opened` itself: a scan that ended there began before the open, and then the index can have
+                    // been the one of another adapter. Only `Some(false)` is a scan of ours.
+                    let after = opened + Duration::from_nanos(1);
+                    if tracker.during(idx, from.max(after), to) == Some(false) {
+                        scans.only_ours.insert(name.clone());
+                    }
+                }
                 Hears::All => {
                     scans.known.insert(name.clone(), tracker.during(idx, from, to));
                 }

@@ -24,29 +24,22 @@ fn codes_and_lost(stored: &[ManagerEvent]) -> (Vec<Stored<'_>>, u64) {
     (codes.map(|e| (e.iface.as_deref(), e.assoc_status)).collect(), lost)
 }
 
-/// Rejects of task 0845: a code whose lookup takes 5 s has the time of its signal, not of the answer.
-/// A code of a second device waits for two lookups. The disconnect in the same signal keeps its time.
+/// Task 0845 f1: the bound in `docs/CONTRACTS.md`. A code is stored when its name comes, so with more than one device it
+/// also waits for the lookups before its own, each at most `CALL`.
 #[tokio::test(start_paused = true)]
-async fn a_status_code_has_the_time_of_its_signal_not_of_its_name() {
+async fn a_status_code_waits_for_the_lookups_of_the_devices_before_it() {
     let rig = two_devices();
-    // The first lookup is the one of the disconnect: it takes no time.
-    rig.slow.borrow_mut().extend([Duration::ZERO, 5 * SECOND, 5 * SECOND]);
+    let call = managers::limits::CALL;
+    rig.slow.borrow_mut().extend([call, call]);
     let steps = vec![
-        Step::Sleep(SECOND),
-        Step::Msg(wpa_at(WPA_PATH, &[("DisconnectReason", 3), ("AssocStatusCode", 17)])),
-        Step::Sleep(SECOND),
+        Step::Msg(wpa_at(WPA_PATH, &[("AssocStatusCode", 17)])),
         Step::Msg(wpa_at(WPA_OTHER, &[("AssocStatusCode", 18)])),
-        Step::Sleep(6 * SECOND),
-        Step::Sleep(6 * SECOND),
+        Step::Sleep(call),
+        Step::Sleep(call),
     ];
     let stored = rig.run_timed(steps).await;
-    let got: Vec<_> = stored.iter().map(|(at, e)| (at.as_secs(), e.change, e.iface.as_deref(), e.assoc_status)).collect();
-    let want = [
-        (1, ManagerChange::Disconnect, Some("wlo1"), None),
-        (1, ManagerChange::ConnectStatus, Some("wlo1"), Some(17)),
-        (2, ManagerChange::ConnectStatus, Some("wlx1"), Some(18)),
-    ];
-    assert_eq!(got, want);
+    let got: Vec<_> = stored.iter().map(|(at, e)| (at.as_secs(), e.iface.as_deref(), e.assoc_status)).collect();
+    assert_eq!(got, [(call.as_secs(), Some("wlo1"), Some(17)), (2 * call.as_secs(), Some("wlx1"), Some(18))]);
 }
 
 /// Review of 0677, r3 f2: the answer for one device is not the name of the other device that waits.
@@ -86,30 +79,6 @@ async fn a_new_connection_counts_the_waiting_codes_as_lost() {
     let first =
         vec![Step::Msg(wpa_at(WPA_PATH, &[("AssocStatusCode", 17)])), Step::Sleep(SECOND), Step::Rename(WPA_PATH, "wlx1"), Step::End];
     let second = vec![Step::Msg(wpa_at(WPA_PATH, &[("AssocStatusCode", 18)])), Step::Sleep(SECOND)];
-    let (stored, _) = rig.run_with(0, vec![first, second], |_| {}).await;
+    let (stored, _) = rig.run_with(0, vec![first, second], || {}).await;
     assert_eq!(codes_and_lost(&stored), (vec![(Some("wlx1"), Some(18))], 1));
-}
-
-/// The line of an event that waited has both clocks of its signal; the line of another event has the time of the write.
-#[tokio::test]
-async fn the_line_of_an_event_that_waited_has_the_clocks_of_its_signal() {
-    let dir = tempfile::tempdir().unwrap();
-    let (ctx, _stop) = crate::fs_network_facts::ctx_on(dir.path(), &[], Config::default()).await;
-    let mut feed = ctx.live.feed.subscribe();
-    let ev = |code| {
-        let ev = ManagerEvent::new(ManagerSource::WpaSupplicant, ManagerChange::ConnectStatus);
-        EventKind::Manager(ManagerEvent { assoc_status: Some(code), ..ev })
-    };
-    let ts = "2026-01-01T00:00:00.123456Z".parse().unwrap();
-    store_event(&ctx, ev(17), Some(MadeAt { ts, mono_ns: 7 }));
-    store_event(&ctx, ev(18), None);
-    let mut lines = Vec::new();
-    while lines.len() < 2 {
-        let env = tokio::time::timeout(10 * SECOND, feed.recv()).await.unwrap().unwrap();
-        if matches!(env.rec, Record::Event(EventKind::Manager(_))) {
-            lines.push(env);
-        }
-    }
-    assert_eq!((lines[0].ts.to_rfc3339(), lines[0].mono_ns), ("2026-01-01T00:00:00.123+00:00".into(), 7));
-    assert!(lines[1].ts > lines[0].ts && lines[1].mono_ns > 7 && lines[1].seq > lines[0].seq, "{lines:?}");
 }

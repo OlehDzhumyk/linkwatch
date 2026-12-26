@@ -34,3 +34,6 @@ Files you own: `crates/lw-run/src/scan_watch.rs`, `crates/lw-run/src/wifi_tasks/
 
 Decision for box 3 (the coordinator, 2026-12-26): each tick of our heard scan has `scan_active`, from the tick in which it
 starts to its end, also after 6 s. `scan_external` stays absent. This claims less against the network.
+
+Review of 0845, round 1, f3: in the wait after an open, only a scan that is known as ours, and that ran after the open,
+counts. A scan of another program that ended at the open was marked as ours.

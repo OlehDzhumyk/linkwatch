@@ -58,7 +58,7 @@ use lw_clock as clock;
 use lw_model as model;
 
 use crate::model::{AdapterId, Envelope, PathTarget, Record, SessionMeta, Storage, Stream};
-use chrono::{DateTime, NaiveDate, SubsecRound, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use hooks::{FreeSpaceFn, Hooks};
 use queued::Queued;
 use std::fs::{self, File, OpenOptions};
@@ -120,13 +120,6 @@ pub struct OpenInfo {
     pub next_seq: u64,
 }
 
-/// The clocks when a record was made that is sent later ([`StoreHandle::send_at`]).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct MadeAt {
-    pub ts: DateTime<Utc>,
-    pub mono_ns: u64,
-}
-
 enum Control {
     Close { summary: serde_json::Value, reply: oneshot::Sender<anyhow::Result<()>> },
 }
@@ -151,18 +144,10 @@ impl StoreHandle {
     /// time of the write. Returns whether the queue took the record: a caller that writes a change only
     /// once says it again otherwise.
     pub fn send(&self, rec: Record) -> bool {
-        self.send_counted(Queued::now(rec, self.clock.as_ref()))
-    }
-
-    /// As [`StoreHandle::send`], for a record that waited: its line has the time `at`. It is the one kind of line that
-    /// can stand after a line with a later time.
-    pub fn send_at(&self, rec: Record, at: MadeAt) -> bool {
-        self.send_counted(Queued { rec, ts: at.ts.trunc_subsecs(3), mono_ns: at.mono_ns, boot_ns: 0, reply: None })
-    }
-
-    fn send_counted(&self, rec: Queued) -> bool {
-        let taken = self.tx.try_send(rec).is_ok();
-        self.dropped.fetch_add(u64::from(!taken), Ordering::Relaxed);
+        let taken = self.send_again(rec);
+        if !taken {
+            self.dropped.fetch_add(1, Ordering::Relaxed);
+        }
         taken
     }
 
@@ -413,7 +398,7 @@ async fn finish(mut w: Writer, rest: Vec<Queued>, summary: Option<serde_json::Va
     let close_wait = w.close_wait();
     // First: from here on no waiting compression starts, also none that `rest` queues.
     w.begin_close();
-    let (compressions, res, w) = tokio::task::spawn_blocking(move || {
+    let joined = tokio::task::spawn_blocking(move || {
         let mut w = w;
         if !rest.is_empty() {
             w.process(rest);
@@ -423,6 +408,7 @@ async fn finish(mut w: Writer, rest: Vec<Queued>, summary: Option<serde_json::Va
     })
     .await
     .map_err(|e| anyhow::anyhow!("store close task failed: {e}"))?;
+    let (compressions, res, w) = joined;
     let wait = async {
         for h in compressions {
             let _ = h.await;
@@ -452,16 +438,22 @@ pub struct StreamFile {
     pub path: PathBuf,
 }
 
+fn stream_from_name(s: &str) -> Option<Stream> {
+    Stream::ALL.into_iter().find(|st| st.name() == s)
+}
+
 pub fn parse_stream_file(path: &Path) -> Option<StreamFile> {
     let name = path.file_name()?.to_str()?;
     let (base, gz) = match name.strip_suffix(".jsonl.gz") {
         Some(b) => (b, true),
         None => (name.strip_suffix(".jsonl")?, false),
     };
-    let (stream, date) = base.split_once('-').filter(|(_, date)| date.len() == 8)?;
-    let stream = Stream::ALL.into_iter().find(|st| st.name() == stream)?;
+    let (stream, date) = base.split_once('-')?;
+    if date.len() != 8 {
+        return None;
+    }
     let day = NaiveDate::parse_from_str(date, "%Y%m%d").ok()?;
-    Some(StreamFile { stream, day, gz, path: path.to_path_buf() })
+    Some(StreamFile { stream: stream_from_name(stream)?, day, gz, path: path.to_path_buf() })
 }
 
 /// Stream files of `dir`, sorted by day; for one day the `.gz` comes before the `.jsonl`.
@@ -480,20 +472,27 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let mut tmp = path.as_os_str().to_owned();
     tmp.push(".tmp");
     let tmp = PathBuf::from(tmp);
-    let write = || {
+    let res = (|| {
         let mut f = File::create(&tmp)?;
         f.write_all(bytes)?;
         f.sync_all()?;
         fs::rename(&tmp, path)
-    };
-    write().inspect_err(|_| _ = fs::remove_file(&tmp))?;
-    path.parent().into_iter().for_each(sync_dir);
+    })();
+    if res.is_err() {
+        let _ = fs::remove_file(&tmp);
+    }
+    res?;
+    if let Some(dir) = path.parent() {
+        sync_dir(dir);
+    }
     Ok(())
 }
 
 /// Best-effort fsync of a directory (makes renames durable on Linux).
 pub fn sync_dir(dir: &Path) {
-    let _ = File::open(dir).and_then(|d| d.sync_all());
+    if let Ok(d) = File::open(dir) {
+        let _ = d.sync_all();
+    }
 }
 
 #[cfg(test)]

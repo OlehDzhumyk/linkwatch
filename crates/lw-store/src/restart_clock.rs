@@ -15,13 +15,11 @@
 //! | they do not agree, and the host slept | absent: nobody can tell the sleep from the step |
 //!
 //! Not known: the heartbeat has no `boot_ns` (a version before 0827), or a clock is not readable.
-//! The sleep is then the sleep since the boot. A value is never negative. Three cases stay open:
+//! The sleep is then the sleep since the boot. A value is never negative. Two cases stay open:
 //! - A step after the last line that is as long as the sleep looks like that sleep, or hides it.
 //! - A step back before the last line and the same step forward after it: the two clocks agree
 //!   again, and the line looks like a line of another boot. The gap then counts from the heartbeat
 //!   and is too long by the time between the two (12 s for 3 s), as before task 0827.
-//! - The last line is of an event that waited ([`crate::StoreHandle::send_at`]): it has the time of its signal, so
-//!   the gap is too long by the wait.
 
 use crate::limits::GAP_STEP_MIN;
 use crate::recover::{Heartbeat, LineTime};

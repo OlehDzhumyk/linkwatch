@@ -41,12 +41,11 @@ fn watch() -> ScanWatch {
     w
 }
 
-/// The `wlo1` and `eth0` samples of one tick that ran from `from` to `to` (monotonic), as the
-/// tick loop stamps them. `ours`: our scan thread scans `wlo1` in this tick.
-fn tick(w: &ScanWatch, ours: bool, from: Duration, to: Duration) -> (Sample, Sample) {
+/// The facts of one tick that ran from `from` to `to` (monotonic). `ours`: our scan thread scans `wlo1` in this tick.
+fn facts(w: &ScanWatch, ours: bool, from: Duration, to: Duration) -> TickFacts {
     let scanning = if ours { HashSet::from([WLO.to_string()]) } else { HashSet::new() };
     let at = chrono::DateTime::from_timestamp(1_800_000_000, 0).unwrap();
-    let facts = TickFacts {
+    TickFacts {
         now: at.into(),
         period: Duration::from_secs(1),
         overrun: false,
@@ -54,7 +53,12 @@ fn tick(w: &ScanWatch, ours: bool, from: Duration, to: Duration) -> (Sample, Sam
         speedtest_iface: None,
         scanning,
         scans: w.of_tick(from, to),
-    };
+    }
+}
+
+/// The `wlo1` and `eth0` samples of this tick ([`facts`]), as the tick loop stamps them.
+fn tick(w: &ScanWatch, ours: bool, from: Duration, to: Duration) -> (Sample, Sample) {
+    let facts = facts(w, ours, from, to);
     let (mut wifi, mut eth) = (sample(WLO, IfaceRole::Wifi, true), sample("eth0", IfaceRole::Ethernet, true));
     facts.stamp(&mut wifi);
     facts.stamp(&mut eth);
@@ -110,6 +114,44 @@ fn our_scan_just_after_an_open_is_own_activity_and_external_is_not_known() {
         let (wifi, eth) = tick(&w, false, ms(from), ms(from + 900));
         assert_eq!((wifi.scan_active, wifi.scan_external), (true, None), "the tick from {from} ms");
         assert_eq!((eth.scan_active, eth.scan_external), (false, None));
+    }
+}
+
+/// Review 0845 r1 f3: a tick from 99.5 to 100.4 s, and the listener opens its group at 100.0 s. Only a scan of ours that was
+/// heard after the open is own activity. Before the open the index can be the one of another adapter.
+#[test]
+fn a_scan_from_before_the_open_is_not_ours() {
+    /// The case; our triggers; the events before and after the open; whether our scan is in the tick.
+    type Row<'a> = (&'a str, &'a [u64], &'a [(u64, ScanEdge)], &'a [(u64, ScanEdge)], bool);
+    use ScanEdge::{End, Start};
+    let rows: [Row; 6] = [
+        ("an external scan ends at the open", &[], &[(99_000, Start), (100_000, End)], &[], false),
+        ("an external scan ends just before the open", &[], &[(99_000, Start), (99_900, End)], &[], false),
+        ("an external scan runs over the open", &[], &[(99_000, Start)], &[(100_200, End)], false),
+        ("the start of a session in an external scan", &[], &[], &[(100_200, End)], false),
+        ("our scan ends at the open", &[99_000], &[(99_000, Start), (100_000, End)], &[], false),
+        ("an external scan ends at the open, then ours starts", &[100_100], &[(99_000, Start), (100_000, End)], &[(100_100, Start)], true),
+    ];
+    for (case, triggers, before, after, ours) in rows {
+        let w = watch();
+        let hear = |events: &[(u64, ScanEdge)]| {
+            for &(at, edge) in events {
+                if triggers.contains(&at) {
+                    w.own_trigger(WLO, ms(at));
+                }
+                listen_once(&w, &mut FakeScans(VecDeque::from([Ok(vec![ScanEvent { ifindex: WLO_IDX, edge }])])), || ms(at)).unwrap();
+            }
+        };
+        hear(before);
+        w.opened(ms(100_000));
+        hear(after);
+        for carrier in [true, false] {
+            let facts = facts(&w, false, ms(99_500), ms(100_400));
+            let mut wifi = sample(WLO, IfaceRole::Wifi, true);
+            wifi.link.as_mut().expect("a read link").carrier = carrier;
+            facts.stamp(&mut wifi);
+            assert_eq!((wifi.scan_active, wifi.scan_external), (ours, None), "{case}, carrier {carrier}");
+        }
     }
 }
 

@@ -26,7 +26,9 @@ Review of 0677, round 3 (`reviews/*-0677-*-r3.md`). No disconnect is lost or has
 
 Results:
 
-- f1: `StoreHandle::send_at` stores the clocks of the moment when the reader took the signal.
+- f1: the second option. A status code has the time of the write, and `docs/CONTRACTS.md` gives the true bound: about 2 s with
+  one device, about 60 s with 30, more by a sleep. The time of the signal was tried and removed (review of 0845, round 1): a
+  line with an earlier time than its neighbours gave a false clock step, a false `driver_reset_soft` and a wrong `gap_s`.
 - f5: yes, it did. Each answer for a status code (and each end of a window) dropped `Reader::next`, and the next read
   started the owner call again. The call is now a task of its own (`crates/lw-sense/src/managers/inbox.rs`).
 
@@ -39,6 +41,4 @@ Files you own: `crates/lw-run/src/managers_task.rs`, `crates/lw-run/src/managers
 ## Follow-ups
 
 - The reader still waits for the name lookups of the other events, at most 2 s each. A signal that comes in this time is
-  taken late, and its time is late too, as before. `docs/CONTRACTS.md` says it.
-- After an event that waited, an own event of the writer in the same batch (`DroppedRecords`) can get the older time. It
-  takes the time of the first record of the batch (`crates/lw-store/src/lib.rs`).
+  taken late, and its time is late too, as before.

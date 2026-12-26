@@ -132,7 +132,7 @@ async fn run_host(health: Result<(), ManagerNotSeen>, steps: Vec<Step>) -> Ran {
     let roles = [("wlo1", IfaceRole::Wifi), ("eth0", IfaceRole::Ethernet), ("wlan9", IfaceRole::Wifi)];
     let list = hot_add::IfaceList::new(roles.iter().map(|(n, r)| (n.to_string(), *r)).collect());
     let mut events = Vec::new();
-    run(|| async { Ok(&host) }, || list.get(), |e, _| events.push(e), rx, Duration::from_secs(60)).await;
+    run(|| async { Ok(&host) }, || list.get(), |e| events.push(e), rx, Duration::from_secs(60)).await;
     Ran {
         ifaces: events.iter().filter_map(|e| e.iface.clone()).collect(),
         lost: events.iter().filter_map(|e| e.lost).sum(),
