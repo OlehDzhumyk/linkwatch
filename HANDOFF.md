@@ -57,7 +57,7 @@ Before a release read each `.git/handover/private-*.md` (router item: 0852; jour
 - The safety check of Claude Code blocks a bulk removal of worktrees: give the owner a list and the command.
 
 ## 6. Pending
-- Asked "Agent-kit ак ak" (2026-12-26): function length for all languages. Now only the full CI finds a function over 80 lines.
+- Function length: ak can do it with `lizard` through `ak ratchet` (no build; no shell); the owner decides in the ak thread. Now only the full CI finds a function over 80 lines.
 - Trial: end-of-wave check, wave 1 of 3, lines found 10, true 10. Method and report target: `.git/handover/trial-end-of-wave-check.md`.
 - Before 0755: a real check of 0668 on a device (ICMP error on a ping socket, sleep, load); the CI container cannot do it.
 - When neon has quota: one cumulative review of the risky changes since 2026-12-19.
