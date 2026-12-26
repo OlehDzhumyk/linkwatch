@@ -15,7 +15,7 @@ What happens today:
 2. The first install of the package makes a web token; `sudo linkwatch web token --new` makes a new one. With this token file and no `[web] listen`, the UI answers on the home network (`0.0.0.0:8080`), else only on the computer (`127.0.0.1:8080`).
 3. How a browser gets access (token, QR code, code of a new device, view-only access): [INSTALL.md](INSTALL.md#open-the-web-ui). Limits: [LIMITS.md](LIMITS.md#access-to-the-web-ui). Scripts send `Authorization: Bearer <token>`.
 4. A request without a token passes only with an allowed `Host` header: an IPv4 or bracketed IPv6 address, `localhost`, a name without a dot, or a name that ends in `.local`, `.lan`, `.home.arpa` or `.internal`. Others get `403`. A request with the correct token has no `Host` check.
-5. A busy port logs one error and the monitor runs without the UI until the next start of the service. `linkwatch check` and the `web` commands name the busy port. A firewall rule, Docker `bridge` isolation or sleep of the laptop gives only an error of the browser.
+5. A busy port logs one error and the monitor runs without the UI. The service tries the port again, at most 60 s apart. `linkwatch check` and the `web` commands name the busy port. A firewall rule, Docker `bridge` isolation or sleep of the laptop gives only an error of the browser.
 6. Live data comes from the Server-Sent Events stream `GET /api/live`.
 7. To compare two computers, you copy the folder `<data_dir>/<session>` by hand (for example with `scp`), then run `linkwatch compare`.
 
@@ -62,7 +62,7 @@ Each scenario defines **Trigger**, **Branching Outcomes**, **Observed Signals**,
 ### D1. Port Conflict on Startup (`EADDRINUSE`)
 - **Trigger:** Host already runs another service on the configured Web UI port (especially `:8080`).
 - **Branches:**
-  - *D1a (Daemon / systemd unit):* Built in another way: the measurement is more important than the UI, so the service does not exit. It logs one error with the address and records without the UI (FAILURE-SCENARIOS E3). `linkwatch check` and the `web` commands name the busy port. Not built: a new try to open the port while the service runs.
+  - *D1a (Daemon / systemd unit):* Built in another way: the measurement is more important than the UI, so the service does not exit. It logs one error with the address and records without the UI (FAILURE-SCENARIOS E3). It tries the port again while it runs (task 0846). `linkwatch check` and the `web` commands name the busy port.
   - *D1b (Interactive CLI / ad-hoc probe with `--port-auto`):* Scan `+1..+16`, bind first free port, write `runtime.json`, re-advertise via mDNS TXT/port, and print the actual URL + QR.
   - *D1c (Stale linkwatch instance still bound):* Detect our own `runtime.json` PID before starting; offer/report "linkwatch already running at `<url>`" instead of failing generically.
 
@@ -86,7 +86,7 @@ Each scenario defines **Trigger**, **Branching Outcomes**, **Observed Signals**,
 - **Branches:**
   - *D4a (QR code scan with `#token=`):* Camera opens URL, Web UI consumes fragment via `history.replaceState`, persists token, connects SSE cleanly. Not built: today the QR code has `?token=`, and the server moves it into a cookie. A phone can also sign in with a code that the owner approves, with no token on the phone.
   - *D4b (LAN has no HTTPS, browser treats IP origin as insecure context):* Clipboard API (`navigator.clipboard.writeText`) or WebCrypto/Notifications behave differently on `http://<lan-ip>`. *Built:* UI always provides a fallback selectable `<textarea>` / dialog when `navigator.clipboard` rejects in non-secure HTTP contexts (note: `127.0.0.1` / `localhost` is exempt, LAN IP is not).
-  - *D4c (User scans QR on shared/guest device):* Full operator token grants router reboot/speedtest triggers. *Built in part:* a device that signs in with a code gets view-only access when the owner chooses it, and `sudo linkwatch web revoke <name>` ends it. The QR code of `web token --qr` still gives full access: do not show it to a guest.
+  - *D4c (User scans QR on shared/guest device):* Full access lets the guest start a new measurement, send a router probe and let other devices in for viewing. *Built in part:* a device that signs in with a code gets view-only access when the owner chooses it, and `sudo linkwatch web revoke <name>` ends it. The QR code of `web token --qr` still gives full access: do not show it to a guest.
 
 ### D5. Reverse Proxy, Custom Hostname, or Tailscale Access
 - **Trigger:** Operator puts linkwatch behind `caddy`, `nginx`, or `tailscale serve` for HTTPS or remote apartment monitoring.
@@ -119,7 +119,7 @@ Each scenario defines **Trigger**, **Branching Outcomes**, **Observed Signals**,
 - **Trigger:** Operator sends evidence outside the household (`Support`, landlord, neighbor, GitHub issue).
 - **Branches:**
   - *D9a (Raw Web UI screenshot or unfiltered `scp` folder):* Leaks LAN topology, device MACs, hostnames, SSIDs, or tokens.
-  - *D9b (`support-report` redaction pipeline):* Built. `standard` (the default for `admin`) hides the device half of MAC addresses, paths and tokens; it keeps Wi-Fi names and IP addresses. `strict` (the default for `isp` and `landlord`) hides these too, with the host name and the point labels. Both keep the times and the numbers.
+  - *D9b (`support-report` redaction pipeline):* Built. `standard` (the default for `admin`) hides the device half of MAC addresses, paths and tokens; it keeps Wi-Fi names and IP addresses. `strict` (the default for `isp` and `landlord`) hides these too, with the host name and the point labels. `strict` does not hide a building or room name of the site plan in a note or in a router log line (task 0875): read the file before you send it. Both keep the times and the numbers.
 
 ### D10. In-Place Upgrade & Config Schema Evolution
 - **Trigger:** User upgrades binary/`.deb` on a running probe after schema or Web UI changes.
