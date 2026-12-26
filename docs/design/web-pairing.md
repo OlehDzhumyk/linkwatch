@@ -7,6 +7,7 @@ replaces access-model.md §5 (one-time link) for 1.0 and changes §3 for view cr
 Next: [home-mode.md](home-mode.md) (task 0564, ADR 0021). It changed this spec: own keys (0566), full access only on
 the host (0567), the first 4 characters and the rejection (0568). §2 to §7 say the state after 0568; for the rights, the key
 file and its limits (§8, §9) home-mode.md §3 and §4 count. States: ADR 0016.
+Contract: §2 to §7. Replaced: §9 (home-mode.md §4). History: §12 to §14.
 
 ## 1. Goal and owner rules
 

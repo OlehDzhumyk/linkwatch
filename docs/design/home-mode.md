@@ -2,9 +2,10 @@
 
 Status: approved by the owner, 2026-12-21. The owner then asked for "Full access for everyone" (§6), a change of
 decision 1; the owner confirmed that such a device has no right over keys (§3). The rules E1-E7 were written after
-that and are approved by review r3 (neon, 2026-12-21). Code: steps 1 to 6 of §9 (0565, 0566, 0575, 0567, 0568, 0569), the base (0570), the API, the commands and the renewal (0571), the service part of full access for everyone (0576), home mode in the UI (0572), and the 5 s with "Cancel" (0573). Mockup and decisions 1A 2A 3A 4A: approved ([task 0564](../../tasks/0564-home-network-mode-and-host-ui.md)). ADR:
+that and are approved by review r3 (neon, 2026-12-21). Code: steps 1 to 6 of §9 (0565, 0566, 0575, 0567, 0568, 0569), the base (0570), the API, the commands and the renewal (0571), the service part of full access for everyone (0576), home mode in the UI (0572), the 5 s with "Cancel" (0573), and the app menu entry (step 12, 0574). Mockup and decisions 1A 2A 3A 4A: approved ([task 0564](../../tasks/0564-home-network-mode-and-host-ui.md)). ADR:
 [0021](../adr/0021-own-key-for-each-browser-full-access-only-on-the-host.md). Builds on
 [web-pairing.md](web-pairing.md) and [target-network.md](target-network.md). Code facts: master `83ecec78`.
+Contract: §2 to §8 and §10. History: the tables of §9.
 All addresses, MACs and names below are placeholders.
 
 ## 1. Result in short
@@ -504,7 +505,7 @@ fails; each task has its `Rejects:` line.
 | 9 | 0576 full access for everyone (service, done) | Opus | no codes at home, with the command |
 | 10 | 0572 home UI (done) | Sonnet | set up at the host, badge, new router, the choice "everyone" |
 | 11 | 0573 5 s undo | Opus | **second visible half: no dialog for each measurement at home** |
-| 12 | 0574 app menu entry | Sonnet | optional |
+| 12 | 0574 app menu entry (done) | Sonnet | optional |
 
 After step 6 the work can stop and is still useful. Steps 1 to 4 go into the same release: after 2 alone, a
 phone can still give full access.
