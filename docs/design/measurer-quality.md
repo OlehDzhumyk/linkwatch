@@ -1,6 +1,7 @@
 # Is the measurer itself good? (spec for task 0639)
 
 Status: accepted by the owner, 2026-12-22: option a for each decision. The analysis steps wait until the collection ends. Task: [tasks/0639](../../tasks/0639-spec-measurer-quality-and-calibration.md).
+State of 2026-12-26: steps A1 (0641), B1 (0642) and S3 (0662) are built. The other steps are open (0643 to 0646, 0660, 0661, 0663 to 0666).
 Code citations are for master `0cf7f5d5`. Kernel citations `[K..]` are in the section "Sources" (read 2026-12-22, Linux 7.4).
 Paths without a prefix are below `crates/`.
 
@@ -117,7 +118,7 @@ Known false alarms and how the limits avoid them:
 
 ### 5.1 One list for all signals
 
-The enum `Signal` (`lw-model/src/signals.rs:36`) already names 25 signals. It is the base. One function gives the entry of a signal:
+The enum `Signal` (`lw-model/src/signals.rs:36`) already names 27 signals. It is the base. One function gives the entry of a signal:
 
 ```text
 quality::entry(signal) -> Entry { tests, on_doubt, pair, kind }
@@ -149,7 +150,7 @@ quality::entry(signal) -> Entry { tests, on_doubt, pair, kind }
 For each path, access point and band, `analyze` keeps the median of the hourly medians of the last 24 h: router RTT, signal, busy share.
 In the lab the hourly median of the router RTT stayed between 6.50 and 7.17 ms for 71 hours. So one median is a steady base.
 
-The report shows them: "Usual here: router 6.8 ms, signal -64 dBm, channel busy 0.2 %." They are no alarm and no limit. Task 0636 owns the rule "much busier than usual" and must use this one value. They belong to the place:
+The report shows them: "Usual here: router 6.8 ms, signal -64 dBm, channel busy 0.2 %." They are no alarm and no limit. Task 0636 owns the rule "much busier than usual". It is built with its own value for the busy share: `usual_busy_levels` (`lw-core/src/analyze/busy.rs`, [ADR 0025](../adr/0025-a-busy-channel-is-judged-against-its-usual-level.md)): each frequency, all kept data, 30 minutes or more. For the busy share it replaces the 24 h rule above. They belong to the place:
 after a move they mix both places for up to 24 h. We cannot see a move with the same access point, so the text names the time span.
 
 ### 5.3 `calibrate` alone: a quick look
@@ -276,7 +277,7 @@ Today the RTT is the time in our program: `Instant::now()` before the send and a
 |---|---|
 | Interface | `setsockopt(SO_TIMESTAMPING)` with `TX_SCHED`, `RX_SOFTWARE`, `SOFTWARE`, `OPT_ID`, `OPT_TSONLY`. Reply stamp: control message of `recvmsg`. Send stamp: error queue (`MSG_ERRQUEUE`), as `probe/icmp/errqueue.rs` reads ICMP errors today. |
 | Minimum kernel | 4.0 (`OPT_TSONLY`); `TX_SCHED` and `OPT_ID` 3.17; `SO_TIMESTAMPING` 2.6.30 [K5]. Ping sockets give both stamps since 3.0 [K6]. |
-| Rust | `nix` 0.32 has `Timestamping`, `ScmTimestampsns` and no name for `TX_SCHED` (`from_bits_retain` takes the bit). No `unsafe`. Not compiled yet. |
+| Rust | `nix` 0.32 has `Timestamping`, `ScmTimestampsns` and no name for `TX_SCHED` (`from_bits_retain` takes the bit). No `unsafe`. Built (0641). |
 | Permission | none. `OPT_TSONLY` also works when `net.core.tstamp_allow_data` is 0 [K7]. |
 | Load | 1 `setsockopt` and 1 `recvmsg` more per echo. While one socket asks, the kernel stamps each received packet of the host. On a Raspberry Pi: not measured. |
 | Privacy | our own packets only; two durations are stored, no time and no address |
@@ -317,7 +318,7 @@ the limit is accepted only with 0 `t_host_delay` on a day with no late tick.
 |---|---|
 | Interface | `getsockopt(IPPROTO_TCP, TCP_INFO)` on our own open socket: (1) the TCP probe, after the handshake, before the close; (2) the speed test, after the last byte, before the close |
 | Minimum kernel | 2.6.12 or older for the first 104 bytes; 4.6 `tcpi_min_rtt`; 5.4 `tcpi_rcv_ooopack` (232 bytes) [K9] |
-| Rust | `sockopt_impl!` with the type `[u8; 232]`, read by offset. **Not `libc::tcp_info`:** its size follows the libc version, and `nix` stops the program (`assert_eq!`) when the kernel returns another length. Read the kernel release once; below 5.4 do not ask. Not compiled yet. |
+| Rust | `sockopt_impl!` with the type `[u8; 232]`, read by offset. **Not `libc::tcp_info`:** its size follows the libc version, and `nix` stops the program (`assert_eq!`) when the kernel returns another length. Read the kernel release once; below 5.4 do not ask. Built (0642). |
 | Permission | none: the kernel has no check for it [K10] |
 | Load | one system call per probe or speed test; no packet |
 | Privacy | counters of our own connection. We do not use `sock_diag`: it lists the connections of all programs. |
@@ -407,8 +408,8 @@ A1, B1 and C1 store data only and change no golden file. A1 and C1 both change `
 | 1 | time stamps of our probes (A) | high: "was it the host?" for each tick | low | none | own packets | M | **accepted**, section 6 |
 | 2 | path MTU (C) | medium: names a fault that small probes never see | very low | none | role only | S | **accepted**, section 6 |
 | 3 | `TCP_INFO` of our connections (B) | medium for speed, low for outages | very low | none | own connection | S | **accepted**, section 6 |
-| 4 | Wi-Fi acknowledgement of our own probe (`SO_WIFI_STATUS`) | high if it works: "the access point did not get this packet" against "lost behind it" | low | none seen in the source [K20] | own packets | S for a trial | **trial**, with 0559. Driver support is not checked. |
-| 5 | monitor mode | high: airtime per network | high | see 7.3 | headers of other people's frames | M | **trial first** (task 0559) |
+| 4 | Wi-Fi acknowledgement of our own probe (`SO_WIFI_STATUS`) | high if it works: "the access point did not get this packet" against "lost behind it" | low | none seen in the source [K20] | own packets | S for a trial | **trial**; 0559, which it was to join, is dropped. Driver support is not checked. |
+| 5 | monitor mode | high: airtime per network | high | see 7.3 | headers of other people's frames | M | **trial first**; task 0559 is dropped |
 | 6 | connection quality events (`CQM`): beacon loss, 50 packets without answer [K19] | medium: a time stamp for a radio fault | none (events) | none | none | S | **goes first**, because it costs least (task 0649). The group `mlme` is already open; the parser drops them. |
 | 7 | queue statistics of the interface (`RTM_GETQDISC`) [K21] | low: own upload waits (part 2 in 6.1) | very low | none | counts | S | later, only if source A shows a need |
 | 8 | TCP retransmissions of the whole host | low: all programs and all paths in one number | built (`tcp_retrans`) | none | counts | - | stored; **no conclusion may use it** |
@@ -428,12 +429,14 @@ A1, B1 and C1 store data only and change no golden file. A1 and C1 both change `
 | "too big" messages | yes | source C, error queue |
 | DNS, ARP, DHCP and router messages | changes, time and result only | our DNS probe, rtnetlink, lease files, neighbour table |
 | Wi-Fi frames of our link (monitor mode) | lost and repeated frames | station counters; source 4 as a trial |
-| frames of the neighbours, airtime per network | yes, as sums | busy share now; the trial 0559 later |
+| frames of the neighbours, airtime per network | yes, as sums | busy share now; no task for more (0559 is dropped) |
 | noise that is not Wi-Fi | yes | neither tool can name it. Busy share without received frames is a hint. |
 
 So a capture adds one thing that we need: who uses the air. The trial of monitor mode answers that.
 
 ### 7.3 Facts for the trial of monitor mode (0559)
+
+Task 0559 is dropped. These facts stay for a later trial.
 
 - A monitor interface needs `CAP_NET_ADMIN`; the unit has it. To read frames needs `AF_PACKET` and `CAP_NET_RAW` [K22]; the unit gives neither
   (`deploy/linkwatch.service:46`). A second process with its own rights is safer than more rights for the service.

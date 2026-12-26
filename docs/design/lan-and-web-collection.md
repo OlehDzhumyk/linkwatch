@@ -1,6 +1,7 @@
 # What linkwatch must still collect: home network and web services (spec for tasks 0230 and 0231)
 
 Status: accepted by the owner, 2026-12-22: D1 to D4 option a. Docs only. Base: 0021dad4.
+State of 2026-12-26: steps 0667, 0668 and 0677 are built; 0669 to 0675 are open. The column "Today" and section 8 show the state of 2026-12-22.
 Tasks: [0230](../../tasks/0230-n12-lan-health-dhcp-timing-address-conflict-rogue-ra-dns-hijack.md), [0231](../../tasks/0231-n13-http-timing-and-captive-portal.md), and the steps 0667 to 0675 (section 8).
 The full list of values, also those without a question: [collection-inventory.md](collection-inventory.md). Its section 5 changes the proposals of the rows A7, C7, E8 and F6.
 Marks: [S1]..[S16] are web sources (section 10), all read on 2026-12-22. "Kernel" is the Linux source, read on the same day.
@@ -81,9 +82,9 @@ Each "today" cell was read in the code at the base commit.
 | B6 | Lease options: MTU, and "the lease names another router than the route" | The option gives only a role for the DNS server (`sense/lease.rs`, `lease/watch.rs`) | As B5 | As B5 | None; free | A number and one bit | L; XS | **now**, 0670 |
 | B7 | **IPv6 routers on the link**, two or more | One gateway: the lowest metric (`sense/link/ipv6.rs:54-69`). Two routers with one metric overwrite each other (`tracker.rs`, `route()`) | A router that leaves takes its data with it | A route dump, section 3.3 | None; 1 local request per 60 s | Salted hash | L; M | **now**, 0671 |
 | B8 | Protocol, preference and lifetime of a route | Dropped (`parse.rs:112-124`) | As B7 | As B7 | None; free with B7 | Numbers | L; with B7 | **now**, 0671 |
-| B9 | Options of a router advertisement (DNS servers, captive portal, NAT64 prefix) | Group 20 is not joined (`sense/rtnl_events/socket.rs:15-16`) | The message exists once | `RTNLGRP_ND_USEROPT` | None; free | Counts only | L; S | later: silent on most desktops (section 3.3) |
+| B9 | Options of a router advertisement (DNS servers, captive portal, NAT64 prefix) | Group 20 is not joined (`sense/rtnl_events/socket.rs:15-16`) | The message exists once | `RTNLGRP_ND_USEROPT` | None; free | Counts only | L; S | **now**, 0670: counts only; silent on most desktops (section 3.3) |
 | B10 | A duplicate IPv4 address, by an own test | NetworkManager gives code 64, and it is stored | – | ARP needs `AF_PACKET` | **`CAP_NET_RAW`**; small | MAC of a neighbour | L; M | never: a new permission for a rare fault |
-| B11 | More IPv4 addresses of one interface | Only the first or the one of the gateway (`sense/link.rs:141-148`) | – | `getifaddrs` | None; free | A count | All; XS | later: no fault is known that needs it |
+| B11 | More IPv4 addresses of one interface | Only the first or the one of the gateway (`sense/link.rs:141-148`) | – | `getifaddrs` | None; free | A count | All; XS | **now**, 0670: a count only |
 | B12 | The reply time of the DHCP server itself | Not read | – | An own DHCP request | A port below 1024; it can disturb the lease | A host id | L; M | never: section 3.1 gives the time that a user feels |
 
 ### 2.3 Group C: DNS answers
@@ -194,7 +195,7 @@ A dump must also read `RTA_MULTIPATH`: two routers with one metric can be one ro
 - A router that sends lifetime 0 gives no default route. So a second mesh node of that kind does not appear.
 
 **Trap: the option group is silent on most desktops.** The kernel sends `RTNLGRP_ND_USEROPT` only when it handles the advertisements itself.
-NetworkManager and systemd-networkd write `accept_ra = 0` and read them in their own code. So B9 is "later", and an empty group proves nothing.
+NetworkManager and systemd-networkd write `accept_ra = 0` and read them in their own code. So B9 gives only a count, and an empty group proves nothing.
 
 ### 3.4 Rewritten DNS answers
 
@@ -359,7 +360,7 @@ Later readers, one line: a rule reads A1 and A2 first, because they change "time
 
 ## 9. Part 5: decisions for the owner
 
-**Owner answer, 2026-12-22: the recommendation (a) of each row, D1 to D4.** Later the same day: collect everything that is possible. So the rows B9, B11, D7, F3, F4 and F5 change from "later" to "now" (task 0677). Row F7 changes too: a history of the devices after a yes for each network (task 0690), with a warning and options to delete and mask.
+**Owner answer, 2026-12-22: the recommendation (a) of each row, D1 to D4.** Later the same day: collect everything that is possible. So the rows B9, B11, D7, F3, F4 and F5 change from "later" to "now" (task 0677; B9 and B11 moved to 0670). Row F7 changes too: a history of the devices after a yes for each network (task 0690), with a warning and options to delete and mask.
 
 | # | Question | Options | Recommendation and reason |
 |---|---|---|---|

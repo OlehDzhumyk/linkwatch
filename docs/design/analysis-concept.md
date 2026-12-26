@@ -1,7 +1,7 @@
 # Concept: how to analyse all the data that linkwatch will collect
 
 **Decision of the owner, 2026-12-26: yes to the five questions of section 10, with the recommended answers.**
-Built now: the preparation P1 to P8 (tasks 0669, 0688, 0755, 0760, 0861 to 0864).
+To build now: the preparation P1 to P8 (tasks 0669, 0688, 0755, 0760, 0861 to 0864). On 2026-12-26 only 0864 is built.
 After the collectors: one function "observed or not, and why" (0865), then the judge for the 10 host suspects (0866).
 The table itself is not decided: 0866 starts on paper and has a stop point. P9 waits.
 The rest of this file is the proposal as it was written. Nothing in it was measured.
