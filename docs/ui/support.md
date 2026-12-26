@@ -18,7 +18,7 @@ downloads it.
 
 - SUPPORT-S1 The dialog shows the audience, the language, the redaction, a ticket text with its length, and says what each redaction hides.
   by hand: web ccd1d162
-- SUPPORT-S2 When the fault is not on the line of the provider, the dialog warns first, selects no recipient and shows no ticket text.
+- SUPPORT-S2 When the fault is only on the Wi-Fi, only under own load or from a second DHCP server, or the measuring computer was not clean, the dialog warns first, selects no recipient and shows no ticket text. A router fault does not do this.
   test: web checkSupportDialog
 - SUPPORT-S3 Without a recipient, "Copy text" and both downloads are off.
 - SUPPORT-S4 When another reader fits better, the dialog offers to switch to them.
@@ -33,8 +33,8 @@ downloads it.
 
 - SUPPORT-N1 A Wi-Fi-only fault or a distrusted measurement goes to the provider by default.
   test: web checkSupportDialog
-- SUPPORT-N2 A guest's report holds a session note, a Wi-Fi name or a gateway address.
-  also: rust a_guest_gets_no_home_value_from_the_support_report
+- SUPPORT-N2 A guest's report holds a session note, a Wi-Fi name, a gateway address or the name of a place.
+  also: rust a_guest_gets_no_home_value_from_the_support_report, no_guest_route_gives_an_address_a_mac_an_ssid_a_mac_form_name_or_the_name_of_a_place
 - SUPPORT-N3 The dialog lets a browser without control choose a report with no redaction.
 - SUPPORT-N4 A late answer for an old choice replaces the text of the present choice.
 

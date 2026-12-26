@@ -33,9 +33,9 @@ Demo: any scenario. The scan needs the demo data fix of [README.md](README.md).
 ### I have this problem
 
 - DIAG-S3 A person picks a problem and sees one next step for the present state.
-  also: web checkProblemView (`ak ui` does not find this name)
+  test: web checkProblemView
 - DIAG-S4 A start check that says NO-GO is fixed first; with no cable path, the free physical step comes before a higher level.
-  also: web checkStepPicker (`ak ui` does not find this name)
+  test: web checkStepPicker
 
 ### Wi-Fi
 

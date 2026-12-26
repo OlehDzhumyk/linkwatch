@@ -47,3 +47,5 @@ Demo: any scenario. The plan needs the demo data fix of [README.md](README.md).
 ## Must not happen
 
 - MAP-N1 A point with no measurement shows a number or the colour of a result.
+- MAP-N2 A guest reads the name of a building, unit, room or point, or the note of a plan entry. The map and the plan show neutral ids (`building-1/unit-1/room-2`, `place-1`).
+  also: rust no_guest_route_gives_an_address_a_mac_an_ssid_a_mac_form_name_or_the_name_of_a_place

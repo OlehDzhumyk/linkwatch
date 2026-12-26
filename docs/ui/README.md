@@ -1,7 +1,8 @@
 # Screen map of the web UI (trial format of `ak ui`, agent-kit 0300)
 
-Read from the code at `ccd1d162`. The code decides what is built. Design and component
-rules stay in [UI-DESIGN.md](../UI-DESIGN.md). Demo harness: [ui-demo.md](../ui-demo.md).
+Read from the code at `ccd1d162`; the rows that later changes touch were compared with `bb26adb2`
+(task 0855). A `by hand:` line keeps the commit of the look. The code decides what is built. Design and
+component rules stay in [UI-DESIGN.md](../UI-DESIGN.md). Demo harness: [ui-demo.md](../ui-demo.md).
 
 **The rule.** A screen is a thing that opens on its own: a view with its own hash, a dialog,
 or a page that the server sends. All other things (section, card, banner, empty, error and
@@ -24,7 +25,7 @@ stale display) are states of a screen. The frame (header, tabs, banners) is one 
 | ACC-REVOKE | Revoke all access (dialog) | `access_keys.ts` | "Revoke all" on Access | `#acc-all-dialog` | [acc-revoke.md](acc-revoke.md) | `access.mjs` |
 | SIGNIN | Sign in (server page) | `crates/lw-web/src/signin.rs`, `pairing_pages.rs` | `/signin`, a 401 | not an element id | [signin.md](signin.md) | `signin.mjs`, `signin_tests.rs`, `pairing_route_tests.rs` |
 | PAIR | Approve a browser (server page) | `crates/lw-web/src/pairing_pages.rs` | `/pair`, a link or a QR code | not an element id | [pair.md](pair.md) | `pairing_route_tests.rs` |
-| DEVICES | Devices of a network (planned) | not built (ADR 0026) | not designed | none | [devices.md](devices.md) | none |
+| DEVICES | Devices of a network (planned) | not built (ADR 0026) | a card in Diagnostics (planned) | none | [devices.md](devices.md) | none |
 
 `*.mjs` files are in `src/web/ui/test/`; `scripts/check-ui.mjs` runs them.
 
@@ -42,7 +43,8 @@ stale display) are states of a screen. The frame (header, tabs, banners) is one 
 ## Left out
 
 Tooltips of the "i" marks. Planned: [devices.md](devices.md) and the `not built` rows. Only
-three designs are in: device history, CVE check (B0b, B4), platform signals.
+three designs are in: device history, CVE check (B0b, B4), platform signals. The accepted next design of
+all views, [ui-pass.md](../design/ui-pass.md) (tasks 0805 to 0814), is not in.
 
 ## How to add a screen or a row
 

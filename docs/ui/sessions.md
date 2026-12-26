@@ -40,6 +40,8 @@ Demo: any scenario. The report needs the demo data fix of [README.md](README.md)
   by hand: web ccd1d162
 - SESSIONS-S5 The table marks a session with a polluted observer "not ranked", shows "–" for no time span, and keeps the count of observer incidents.
   test: web checkPrintedDbm
+- SESSIONS-S25 The comparison says "Network match confirmed" only when each pair of sessions proves it. When the weakest pair is only likely, it says "probably from the same network" with the reason of that pair.
+  also: rust only_pairs_that_are_all_the_same_confirm_the_network (`crates/lw-core/src/compare_tests.rs`)
 - SESSIONS-S21 A comparison never ranks a point with outages that a missing signal left unclear as best or worst, and names its missing signals (platform-signals.md §6).
   not built: web
   decision: 0405
@@ -83,8 +85,9 @@ Demo: any scenario. The report needs the demo data fix of [README.md](README.md)
 
 ### Events
 
-- SESSIONS-S16 Each event is one short line in the UI language; a change code of a newer version shows as its code.
+- SESSIONS-S16 Each event is one short line in the UI language; a change code of a newer version shows as its code. Seven kinds have no words yet and show only their code: `manager`, `public_addr`, `reader_state`, `radio_notice`, `router_facts`, `late_reply`, `reply_ttl`.
   test: web checkEventKinds
+  also: the test does not have these seven kinds.
 - SESSIONS-S24 A change of the signals is a line in words in the event list, in both languages (task 0631, platform-signals.md §3.2).
   not built: web
   decision: 0405
@@ -115,6 +118,8 @@ Demo: any scenario. The report needs the demo data fix of [README.md](README.md)
   test: web checkCanaryMark
 - SESSIONS-N4 A late answer for an old statistics period replaces the chosen one.
   test: web checkLastChoiceWins
+- SESSIONS-N6 A guest reads the name of a place, a session label, or a session id with the point in it. A guest gets neutral ids (`place-1`, `20260301T120000Z`); a name can stay in free text (`docs/LIMITS.md`).
+  also: rust no_guest_route_gives_an_address_a_mac_an_ssid_a_mac_form_name_or_the_name_of_a_place, a_guest_opens_each_session_of_its_list
 - SESSIONS-N5 Until task 0754, the report of a session with a missing signal names a cause (platform-signals.md §8, owner 2026-12-23).
   not built: web
   decision: 0405

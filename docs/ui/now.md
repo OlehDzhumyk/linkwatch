@@ -22,7 +22,7 @@ Layout: [first-screen.md](../design/first-screen.md), [UI-DESIGN.md](../UI-DESIG
 - NOW-waiting: no verdict yet. No demo data.
 - NOW-nopaths: "No interfaces yet". No demo data.
 - NOW-stale: no data for 60 s. Any demo: stop the harness and wait.
-  Question, not decided: the path cards keep their colours when the data is stale. Is that wanted?
+  The path cards keep their colours when the data is stale. Decided: they must lose them (ui-pass.md, decision 5; task 0767, not built).
 - NOW-stall: the measuring host stalled. No demo data.
 - NOW-canary: the canary line, healthy or not healthy. No demo data.
 - NOW-alert: an outage alert was sent. No demo data.
@@ -30,7 +30,7 @@ Layout: [first-screen.md](../design/first-screen.md), [UI-DESIGN.md](../UI-DESIG
 - NOW-startcheck: the start check card (running, result, not finished) and the first summary. No demo data.
 - NOW-openrun: a bad path that still lasts is in "Recent incidents". No demo data.
 - NOW-cut: the incident list is cut. No demo data.
-- NOW-guest: a guest sees no addresses. No demo data.
+- NOW-guest: a guest sees no addresses, and a neutral id in place of the name of the point. No demo data.
 - NOW-owner: the box "Something bad now?" shows. No demo data (no `access` in `control.json`).
 - NOW-readonly: "Read-only: switching needs the token." No demo data.
 - NOW-offer: the question "Is this your home network?" (see [home.md](home.md)). No demo data.
@@ -57,10 +57,12 @@ Layout: [first-screen.md](../design/first-screen.md), [UI-DESIGN.md](../UI-DESIG
   test: web checkLittleMeasured
 - NOW-S9 The canary line says that the measuring host can or cannot be trusted, in both languages.
   test: web checkNowLine
-- NOW-S10 The hop that the title names stays marked.
+- NOW-S10 The hop that the title names stays marked. Under "Router or beyond it" the router has a warning, never the healthy colour.
   test: web checkFirstScreenNamedHop
 - NOW-S11 A change of language writes the card again in that language.
   test: web fs_f07_language_switch_renders_in_place
+- NOW-S28 When all paths fail and no path proves that the router answered, the title is "Router or beyond it". The next step is to look at the router; it does not say to call the provider.
+  test: web checkFirstScreenRouterOrBeyond
 
 ### Stale data
 
