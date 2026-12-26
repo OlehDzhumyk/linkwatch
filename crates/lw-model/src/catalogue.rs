@@ -127,7 +127,7 @@ pub enum Kind {
     Heartbeat,
 }
 
-/// The start of a counter. The four starts of CONTRACTS.md are different things: do not compare one with another.
+/// The start of a counter. Two counters with a different start are different things: do not compare one with the other.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Since {
     /// A total since the Wi-Fi association. A new association starts it again.
