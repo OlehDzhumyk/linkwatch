@@ -41,7 +41,7 @@ linkwatch probes Wi-Fi and Ethernet at the same second and compares the layers o
 
 **This page describes the next release.** The newest release is 1.1.1. It does not have the parts with the mark *(next release)*; the [changelog](CHANGELOG.md) has the full list.
 
-> **Project origin.** This is a personal tool, written with heavy help from AI coding agents ("vibe-coded") to diagnose Wi-Fi drops in a shared flat. It is Rust with no `unsafe` of its own (`#![forbid(unsafe_code)]`) and no external shell calls (`ping`/`iw`/`curl`). Read the code and check it against your own needs before you rely on it.
+> **Project origin.** This is a personal tool, written with heavy help from AI coding agents ("vibe-coded") to diagnose Wi-Fi drops in a shared flat. It is Rust with no `unsafe` of its own (`unsafe_code = "forbid"`) and no external shell calls (`ping`/`iw`/`curl`). Read the code and check it against your own needs before you rely on it.
 
 ---
 
@@ -172,7 +172,7 @@ sudo linkwatch sessions
 | `sessions` | Lists the recorded sessions |
 | `analyze [SESSION] [--router-log FILE] [--json]` | The report of one session, as Markdown or JSON |
 | `compare S1 S2 [S3...] [--tolerance-s 2.0] [--json]` | Compares sessions, for example of two rooms |
-| `support-report [SESSION...] [--audience isp\|landlord\|admin] [--lang en\|uk] [--redact standard\|strict\|none] [--format text\|md\|html\|json]` | The report for another person |
+| `support-report [SESSION...] [--audience isp\|landlord\|admin] [--lang en\|uk] [--redact standard\|strict\|none] [--format text\|md\|html\|json] [--router-log FILE] [--tolerance-s 2.0] [--evidence]` | The report for another person |
 | `mark [--note TEXT] [--ago SECONDS]` | Marks a bad moment |
 | `level [basic\|diagnose\|deep] [--hours N] [--off]` | Shows or sets the [evidence level](docs/INSTALL.md#evidence-level-basic-diagnose-deep-optional) |
 | `evidence [SESSION] [KEY] [--format text\|json]` | Lists the evidence bundles of a session, or shows one |
@@ -205,6 +205,8 @@ evidence/                 the data around each outage and mark
 ```
 
 Old daily files compress automatically to `.jsonl.gz`.
+
+The package configuration deletes day files older than 30 days, and the oldest days above 1 GiB (`[storage.retention]`). The code default is off.
 
 ---
 
