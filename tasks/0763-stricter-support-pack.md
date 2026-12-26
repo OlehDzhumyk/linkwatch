@@ -5,7 +5,7 @@ status: todo
 priority: p1
 size: s
 depends:
-branch:
+branch: t3/task-0763
 ---
 
 ## Why

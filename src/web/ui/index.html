@@ -663,7 +663,7 @@
       </label>
       <label class="fld"><span data-i18n="sup.lbl_red">Redaction</span>
         <select id="sup-redact" class="ctrl">
-          <option value="standard" data-i18n="sup.red_standard">Standard (safe share)</option>
+          <option value="standard" data-i18n="sup.red_standard">Standard (shows addresses and names)</option>
           <option value="strict" data-i18n="sup.red_strict">Strict (public / anonymous)</option>
           <option value="none" data-i18n="sup.red_none">None (internal only)</option>
         </select>
@@ -687,7 +687,7 @@
       <span id="sup-char-count" class="mono small muted"></span>
     </div>
     <textarea id="sup-text" class="sup-text mono" readonly rows="10"></textarea>
-    <p id="sup-red-note" class="small muted" data-i18n="sup.red_note">Standard hides file paths, passwords, tokens and the device half of MAC addresses. Only Strict also hides IP addresses, Wi-Fi names (SSID) and the host name. Check the files before you share them.</p>
+    <p id="sup-red-note" class="small muted" data-i18n="sup.red_note">Strict hides IP addresses, Wi-Fi names (SSID), the name of the computer and the names of the points. Standard shows them. Both hide file paths, passwords, tokens and the device half of MAC addresses. Check the files before you share them.</p>
     <div class="dialog-actions">
       <a id="sup-dl-md" class="ctrl" href="#" download data-i18n="sup.dl_md">Download Markdown</a>
       <a id="sup-dl-html" class="ctrl" href="#" download data-i18n="sup.dl_html">Printable HTML</a>

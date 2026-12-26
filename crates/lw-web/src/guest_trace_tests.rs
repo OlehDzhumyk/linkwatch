@@ -315,7 +315,7 @@ async fn a_guest_gets_no_home_value_from_the_support_report() {
     let (_d, addr, _, gc) = home_server().await;
     for (format, has) in [("json", &[NOTE, SSID, GW][..]), ("md", &[NOTE, SSID, GW]), ("html", &[NOTE, GW]), ("text", &[])] {
         for audience in ["isp", "admin"] {
-            let target = format!("/api/support-report?sessions=nest&format={format}&audience={audience}&redact=standard&evidence=1");
+            let target = format!("/api/support-report?sessions=nest&format={format}&audience={audience}&evidence=1");
             let seen = owner_and_guest(addr, &gc, &target, has).await;
             assert!(!seen.is_empty(), "{target}");
         }

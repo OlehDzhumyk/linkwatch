@@ -8,6 +8,9 @@ import { wireDialog } from "./ui.js";
 let dlg = null;
 let targetSessions = [];
 let seq = 0;
+/** The redaction level that the person chose in this dialog; null: no choice, and the pack takes
+ * the level of its reader (`RedactionLevel::default_for`). The dialog holds no rule of its own. */
+let chosenRedact = null;
 /** Audience of the request. With none chosen yet the pack is asked for the provider: only that
  * pack carries the redirect of a local fault (`pack_rules::readiness`). */
 function readAudience() {
@@ -17,16 +20,19 @@ function readAudience() {
 function readLang() {
     return byId("sup-lang", HTMLSelectElement).value === "uk" ? "uk" : "en";
 }
+/** The chosen level. Without control "none" is off, and an old choice of it no longer counts. */
 function readRedact() {
-    const sel = byId("sup-redact", HTMLSelectElement);
     const canUnredact = Boolean(state.control?.enabled);
-    const noneOpt = sel.querySelector('option[value="none"]');
+    const noneOpt = byId("sup-redact", HTMLSelectElement).querySelector('option[value="none"]');
     if (noneOpt)
         noneOpt.disabled = !canUnredact;
-    if (!canUnredact && sel.value === "none")
-        sel.value = "standard";
-    const v = sel.value;
-    return v === "strict" || (v === "none" && canUnredact) ? v : "standard";
+    if (!canUnredact && chosenRedact === "none")
+        chosenRedact = null;
+    return chosenRedact;
+}
+function chooseRedact() {
+    const v = byId("sup-redact", HTMLSelectElement).value;
+    chosenRedact = v === "none" || v === "standard" || v === "strict" ? v : null;
 }
 function currentOpts() {
     return { audience: readAudience(), lang: readLang(), redact: readRedact(), toleranceS: state.compareTol };
@@ -77,6 +83,7 @@ function renderPack(pack) {
     const choose = sel.value === "" && pack.readiness.choose_recipient;
     if (sel.value === "" && !choose)
         sel.value = pack.audience;
+    byId("sup-redact", HTMLSelectElement).value = pack.redaction;
     const [rTxt, rTone] = readinessPill(pack.readiness.level);
     const pill = byId("sup-readiness-pill");
     pill.textContent = rTxt;
@@ -177,6 +184,9 @@ export function openSupportDialog(sessions) {
     langSel.value = getLang() === "uk" ? "uk" : "en";
     // No recipient is chosen at open; the pack decides whether the provider is a safe default.
     byId("sup-audience", HTMLSelectElement).value = "";
+    // A level chosen for another report does not count here; the pack says the level it has.
+    chosenRedact = null;
+    byId("sup-redact", HTMLSelectElement).value = "";
     dlg.open(byId("sup-audience"));
     void loadPack();
 }
@@ -184,6 +194,7 @@ export function initSupportDialog() {
     dlg = wireDialog(byId("support-dialog", HTMLDialogElement));
     byId("sup-close").addEventListener("click", () => dlg?.close());
     byId("sup-copy").addEventListener("click", () => void copyShortText());
+    byId("sup-redact").addEventListener("change", chooseRedact);
     for (const id of ["sup-audience", "sup-lang", "sup-redact"]) {
         byId(id).addEventListener("change", () => void loadPack());
     }

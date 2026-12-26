@@ -53,10 +53,10 @@
      - Incidents occurring strictly while `speedtest_active == true` -> labeled as load saturation / bufferbloat rather than unprovoked ISP line drops.
 6. **Independent Export Language & Strict Privacy (`RedactionLevel`):**
    - Export language (`en` or `uk`: the Rust enum `SupportLang` with its texts in `crates/lw-support-report/src/i18n*`; **no Russian**) is selectable independently of the Web UI language.
-   - `RedactionLevel`:
+   - `RedactionLevel`. Without a choice, the reader decides (`RedactionLevel::default_for`, task 0763): `strict` for `isp` and `landlord`, `standard` for `admin`. A chosen level always wins. The CLI, the web API and the dialog have no default of their own.
      - `none`: internal view (full labels, local IPs, BSSIDs, hostnames).
-     - `standard` (default for `isp` / `landlord`): masks the device half (the last 3 octets) of BSSID/MAC addresses and keeps the vendor half (`aa:bb:cc:xx:xx:xx`), **omits LAN active-device / occupancy timelines**, preserves UTC+local timestamps and `isp_hop` for ISP triage, strips `[web] token` and filesystem paths.
-     - `strict` (for public forums / issue trackers): applies `standard` plus replaces private/ISP IPs with RFC 5737 documentation addresses (`192.0.2.x`, `198.51.100.x`), removes SSIDs, hostnames, and generalizes room identifiers.
+     - `standard` (default for `admin`): shows IP addresses, SSIDs, the host name and the point names; masks the device half (the last 3 octets) of BSSID/MAC addresses and keeps the vendor half (`aa:bb:cc:xx:xx:xx`), **omits LAN active-device / occupancy timelines**, preserves UTC+local timestamps and `isp_hop` for ISP triage, strips `[web] token` and filesystem paths.
+     - `strict` (default for `isp` / `landlord`; also for public forums / issue trackers): applies `standard` plus replaces private/ISP IPs with RFC 5737 documentation addresses (`192.0.2.x`, `198.51.100.x`), removes SSIDs, hostnames, and generalizes room identifiers, also in the findings of a comparison. In a note, a router log line, a host alert or a security event it finds the names that the sessions store (`Redactor::free_text`); it cannot know another name.
    - Secrets (`[web] token`, router probe passwords/SNMP communities, local config paths) are structurally excluded from `SupportPack` at **all** redaction levels, including `none`.
 
 ---
@@ -124,8 +124,8 @@
 
 ### S10 — Privacy and Redaction Before Third-Party Sharing
 - **Stage 1 (Branches):**
-  - *Branch A (`standard`, ISP / Landlord):* Strips hourly LAN device occupancy series, masks client/router BSSIDs/MACs, strips local host paths and tokens, keeps UTC/local timestamps and `isp_hop` (for ISP) or room metrics (for landlord).
-  - *Branch B (`strict`, Public Forum / Issue):* Masks private LAN and ISP IPs with RFC 5737 placeholders (`192.0.2.x`, `198.51.100.x`), hides SSIDs and hostnames, generalizes point IDs (`Room A`, `Room B`) while keeping distances/wall materials.
+  - *Branch A (`standard`, Admin, or ISP / Landlord by choice):* Strips hourly LAN device occupancy series, masks client/router BSSIDs/MACs, strips local host paths and tokens, keeps UTC/local timestamps and `isp_hop` (for ISP) or room metrics (for landlord).
+  - *Branch B (`strict`, ISP / Landlord by default, Public Forum / Issue):* Masks private LAN and ISP IPs with RFC 5737 placeholders (`192.0.2.x`, `198.51.100.x`), hides SSIDs and hostnames, generalizes point IDs (`Room A`, `Room B`) while keeping distances/wall materials.
   - *Branch C (Structural Secret Guard):* `[web] token` and router probe credentials are never stored in `SupportPack` or any export under any mode.
 
 ### S11 — Polluted Measurement / Observer Fault (B1–B12)

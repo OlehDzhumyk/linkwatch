@@ -641,9 +641,15 @@ sudo linkwatch support-report <session> --audience isp --lang uk --format md > t
 ```
 
 `--audience` is `isp`, `landlord` or `admin`. `--lang` is `en` or `uk`. `--format` is `text`, `md`,
-`html` or `json`. Read the file before you send it: the default level (`standard`) hides
-passwords, tokens, file paths and the device half of MAC addresses, but a Wi-Fi name, an IP address or
-the name of the point can stay. `--redact strict` hides these too, and the name of the computer.
+`html` or `json`. `--redact` sets what the report hides:
+
+- `strict`: the default for `isp` and `landlord`. It hides IP addresses, Wi-Fi names, the name of the
+  computer and the names of the points.
+- `standard`: the default for `admin`. It shows these addresses and names.
+- `none`: only passwords, tokens and file paths are hidden.
+
+`strict` and `standard` also hide the device half of MAC addresses. The web UI uses the same defaults.
+Read the file before you send it: a note can hold a name that linkwatch does not know.
 
 ## Daily use
 
