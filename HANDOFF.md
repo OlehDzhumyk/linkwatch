@@ -16,7 +16,8 @@ Updated: 2026-12-26 by coordinator thread 15 (wave closed)
 ## 2. In flight
 | Task | Branch | T3 thread | Next action |
 |------|--------|-----------|-------------|
-| 0763 strict support pack | `t3/task-0763` (c1a80f61) | "0763" | review r3: merge. Waits for question 21. Yes: the worker removes it and sets `done`; then merge |
+| 0763 strict support pack | `t3/task-0763` (c1a80f61) | "0763" | question 21 decided (yes): the worker removes the line; then merge |
+| 0868 catalogue, writers | `t3/task-0868` | "0868" of this chat | wait for the report; then review; closes 0864 |
 | 0864 signal catalogue | `t3/task-0864` (02f1584e) | "0864" | do not merge; 0868 continues it. Brief: `.git/briefs/0868.md` |
 | 0600 analyzer reads the new signals | `t3/task-0600-1` (6c438ec1) | "0600" | after the collectors; review r2 has open musts. Plan: `.git/handover/report-0654.md` |
 
@@ -28,7 +29,7 @@ Before a release read each `.git/handover/private-*.md` (router item: 0852; jour
 `depends` of a task wins. Conflicts between tasks: `docs/design/feature-map.md` section 3.
 0. 0868 (before 0862, 0863), 0857 (before 0755). Concept approved 2026-12-26: `docs/design/analysis-concept.md`. Its preparation: 0862, 0863, 0861, and the new boxes in 0669, 0688, 0760.
 1. Collectors: 0844, 0643, 0651, 0669, 0670, 0671, 0673, 0674, 0760 (before 0672), 0762 (before 0686), 0847, 0688, 0692 (before 0682), 0686 (split it: heat and power; cable and bus; L5; L6). 0822 with the first collector that changes IPv6.
-   Small: 0699, 0854, 0801, 0831, 0841, 0845, 0850, 0852, 0860, 0859 (before a release), 0858.
+   Small: 0869, 0699, 0854, 0801, 0831, 0841, 0845, 0850, 0852, 0860, 0859 (before a release), 0858.
    Then one recording of 7 days on lab (0755); the owner names the day.
 2. Analysis: 0865, 0866 (stop point), then 0629; 0784, 0787, 0703, 0769, 0799, 0821, 0823, 0835.
 3. Export for an AI (0820): postponed until the collectors are done. 0703 before 0632. 0701 before 0644 and before an analysis reads `adapter_at`.
@@ -45,9 +46,6 @@ Before a release read each `.git/handover/private-*.md` (router item: 0852; jour
 | 14 | Not chosen: GitHub protection of `master` and `v*` tags; `SECURITY.md`; a linter for promises without `await` | yes |
 | 19 | Plan editor: `docs/design/site-editor.md` section 12 and its mockup (0778, 0779, 0781-0783) | list first, then look, then the drawing |
 | 20 | Public git history of this file holds a Wi-Fi network name | leave history; no new names |
-| 21 | 0763: may `testdata/compat/cli.txt` (the 1.0 list) lose the line `support-report --redact default=standard`? Recommended: yes | wait, no merge |
-| 22 | Must the support dialog warn that the router is a suspect at `router_or_beyond`? Recommended: yes, a small task | no change |
-| 23 | Reflect: add to the `brief` skill, step 3: "a changed CLI default: `testdata/compat/cli.txt`; a removed line needs the owner's yes first"? Recommended: yes | no change |
 
 ## 5. Known traps
 - `macos.yml` runs at 01:23 UTC, not for each push. A red run can mean "no runner": read the job `result`.
