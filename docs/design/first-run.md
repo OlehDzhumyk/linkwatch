@@ -1,6 +1,7 @@
 # First run: start check card and baseline card (task 0419, step 1)
 
-Status: built (task 0419 is done); accepted by the owner, 2026-12-08.
+Status: built (tasks 0419 and 0447 are done); accepted by the owner, 2026-12-08.
+Contract: §2 to §4. History: §5 to §8 (the plan, the tests and the questions of the build).
 Task: [tasks/done/0419-canary-first-run.md](../../tasks/done/0419-canary-first-run.md).
 Fits: [EVIDENCE-AND-CANARY.md](EVIDENCE-AND-CANARY.md) §3 steps 3-5,
 [first-screen.md](first-screen.md) (0270), [web-token.md](web-token.md) (0440, ADR 0014),
@@ -189,6 +190,8 @@ A path with no role: the name only. Numbers use the existing formatters (`fmtDur
 | `first_run.signal` | Signal {dbm} dBm. | Сигнал {dbm} дБм. |
 | `first_run.no_value` | no value | немає даних |
 | `first_run.no_data` | {path}: no data yet. This path has not answered since the start. | {path}: даних ще немає. Цей шлях не відповідав від запуску. |
+| `first_run.not_connected` | {path}: not connected. Plug in the cable: linkwatch measures the path as soon as it has a link. | {path}: не підключено. Під'єднайте кабель: linkwatch почне вимірювати цей шлях, щойно з'явиться зв'язок. |
+| `first_run.not_connected_wifi` | {path}: not connected. The device has joined no Wi-Fi network: join one in the system settings (the check lines show the command). linkwatch never asks for the Wi-Fi password. | {path}: не підключено. Пристрій не приєднаний до жодної мережі Wi-Fi: приєднайте його в налаштуваннях системи (команду показують рядки перевірки). linkwatch ніколи не питає пароль Wi-Fi. |
 | `first_run.wait_report` | The summary is being prepared. | Підсумок готується. |
 | `first_run.hide` | Hide | Сховати |
 
@@ -248,7 +251,7 @@ clock, `test_util` router); binary tests in `src/cli/start_check.rs`; UI tests i
 | 8 | Card window: 3601 s after the process start with `go`; the same with `no_go` | `first_run = null`; then present | a NO-GO card goes away; the card stays for ever |
 | 9 | The check never ends (test timeout 0) | `phase = timed_out`; the UI shows `first_run.timed_out` and the command | "Checking…" for ever |
 | 10 | `check_at_start` with a test listener on the web port, and with the port free | no `web port` item in either; after the call a new bind of the free port succeeds | the start check takes the UI port |
-| 11 | A `FAIL` line without a readiness code (`no IPv4 address` on `wlan0`) and level `go` | the line is in `StartCheck.lines` and in the card's lines block; `level` stays `go` | `fix:` lines lost from the card; a new rule made in the UI |
+| 11 | A `FAIL` line without a readiness code and level `go` (`no IPv4 address` has the code `iface_no_ipv4` since 0447) | the line is in `StartCheck.lines` and in the card's lines block; `level` stays `go` | `fix:` lines lost from the card; a new rule made in the UI |
 | 12 | Older monitor: status without `first_run` | no card, no script error | the UI breaks on an older service |
 | 13 | Evidence text `<img src=x onerror=alert(1)>` | shown as text | HTML injection into the owner's page |
 | 14 | `--no-web`: the summary line from a `Readiness` with one blocker | `start check: NO-GO; top action: <fix>` | a host without web has no record of the check |
@@ -283,3 +286,4 @@ Owner 2026-12-08: yes to 1, 2 and 3. Question 3 is task 0447.
    before round 2? Recommended: yes, as its own task after 0326 round 2a (it owns lw-config).
    Reason: without it the card title and the 0435 mark say GO on a host with a dead path; this
    spec only shows the lines (row 11) and makes no rule.
+   Done (task 0447): the codes `iface_missing`, `iface_no_ipv4` and `gateway_silent` change the level.
