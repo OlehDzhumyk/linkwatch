@@ -7,7 +7,7 @@ Updated: 2026-12-26 by coordinator thread 15 (wave closed)
 
 ## 1. State
 - No code worker runs. Full CI green: ab897cc4 (2026-12-26), pushed — last release: v1.1.1
-- TWO code-writing workers at a time (owner 2026-12-25): one on collectors, one on small independent tasks; a round 2 counts too. Opus 5.6. Other rules: `docs/process/coordinator.md`. No neon quota: Opus reviews.
+- TWO code-writing workers at a time (owner 2026-12-25): one on collectors, one on small independent tasks; a round 2 counts too. Opus 5.6. Other rules: `docs/process/coordinator.md`. Neon has quota since 2026-12-26: neon reviews.
 - Owner: work until the backlog is empty; `ak self-update` is allowed.
 - NOT without the owner's word: tag, release, lab update, recording, deploy, GitHub setting, `maintain` pass.
 - At the 200k warning: finish the wave, ask for a new thread. Tests in `src/cli` changed: also the macOS and Windows lines of `scripts/check-portable.sh`.
@@ -59,6 +59,5 @@ Before a release read each `.git/handover/private-*.md` (router item: 0852; jour
 - Function over 80 lines: only the full CI finds it; a gate with `lizard`: ak thread, owner.
 - Trial: end-of-wave check, wave 2 of 3 done: `.git/handover/trial-end-of-wave-check.md`.
 - Before 0755: a real check of 0668 on a device (ICMP error on a ping socket, sleep, load).
-- When neon has quota: one cumulative review of the risky changes since 2026-12-19.
 - Briefs ready (`@BASE@` to fill) in `.git/briefs/`: 0643, 0678, 0691, 0692, 0693, 0784.
-- The architecture and quality pass is due (rule 5). Last one: `.git/handover/arch-review-15.md` (base 26c2572c).
+- Last architecture, quality and neon pass: 2026-12-26 (`.git/handover/arch-review-16.md`, `neon-risky/report.md`), base d361d265.

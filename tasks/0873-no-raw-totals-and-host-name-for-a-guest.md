@@ -20,6 +20,7 @@ Decision of the coordinator (2026-12-26, the owner can change it): a guest gets 
 - [ ] The files of a session on the disk do not change. An owner's API answer does not change.
 - [ ] Each guest route gives a neutral host name; two hosts stay two different names in one answer, and the comparison still works. The label of a session without a point has no host name. `host_id` for a guest: absent, or a value that cannot be compared with other data.
 - [ ] A test goes over all guest routes with a host name that is easy to find, and is red on the base.
+- [ ] Second review (gemini-4-neon, findings 5, 7, 9): the host name is also hidden in free text (`GuestNames`), in `/api/status`, `/api/compare` and `label`; the `host` part of `/api/status` goes through the same filter as `/api/live` (`strip_host`).
 
 ## How to check
 
