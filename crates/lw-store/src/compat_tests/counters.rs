@@ -9,7 +9,25 @@ macro_rules! ones {
 }
 
 pub(super) fn counters() -> RunCounters {
-    let link = LinkCounters {
+    RunCounters {
+        secs: Some(10.0),
+        links: vec![link()],
+        host: host(),
+        packets: Some(Box::new(packets())),
+        cpu: Some(Box::new(cpu())),
+        own: Some(Box::new(ones![OwnCounters: own_cpu_ms own_cpu_wait_us own_forced_switches own_rss_kb])),
+        sockets: Some(Box::new(sockets())),
+        tcp_settings: Some(Box::new(tcp_settings())),
+        system: Some(Box::new(system())),
+        virtual_machine: Some(true),
+        echo_wrong_token: Some(1),
+        echo_late_unwatched: Some(1),
+        not_seen: vec![text()],
+    }
+}
+
+fn link() -> LinkCounters {
+    LinkCounters {
         iface: text(),
         carrier_changes: Some(1),
         rx_errors: Some(1),
@@ -29,8 +47,11 @@ pub(super) fn counters() -> RunCounters {
         packets: Some(LinkPackets { tx_packets: Some(1), rx_multicast: Some(1) }),
         igmp: Some(IgmpLevel { groups: 1, querier: IgmpQuerier::V2 }),
         interrupts: Some(LinkInterrupts { count: Some(1), busiest_cpu: Some(1), busiest_pct: Some(1.0) }),
-    };
-    let host = HostCounters {
+    }
+}
+
+fn host() -> HostCounters {
+    HostCounters {
         icmp_in_errors: Some(1),
         tcp_retrans: Some(1),
         udp_rcvbuf_errors: Some(1),
@@ -61,38 +82,6 @@ pub(super) fn counters() -> RunCounters {
         vpn_active: Some(true),
         pcie_errors: Some(vec![PcieErrors { iface: text(), correctable: Some(1), nonfatal: Some(1), fatal: Some(1) }]),
         trace_dropped: Some(1),
-    };
-    RunCounters {
-        secs: Some(10.0),
-        links: vec![link],
-        host,
-        packets: Some(Box::new(packets())),
-        cpu: Some(Box::new(cpu())),
-        own: Some(Box::new(ones![OwnCounters: own_cpu_ms own_cpu_wait_us own_forced_switches own_rss_kb])),
-        sockets: Some(Box::new(sockets())),
-        tcp_settings: Some(Box::new(TcpSettings {
-            tcp_congestion: Some(CongestionControl::Cubic),
-            tcp_ecn: Some(1),
-            tcp_rmem: Some([1; 3]),
-            tcp_wmem: Some([1; 3]),
-            tcp_mem: Some([1; 3]),
-        })),
-        system: Some(Box::new(SystemLevels {
-            secs: Some(60.0),
-            cpu_governor: Some(CpuGovernor::Schedutil),
-            cpu_idle_exit_us: Some(1),
-            swap_total_kb: Some(1),
-            swap_used_kb: Some(1),
-            disk_reads: Some(1),
-            disk_read_ms: Some(1),
-            disk_writes: Some(1),
-            disk_write_ms: Some(1),
-            fs_errors: Some(1),
-        })),
-        virtual_machine: Some(true),
-        echo_wrong_token: Some(1),
-        echo_late_unwatched: Some(1),
-        not_seen: vec![text()],
     }
 }
 
@@ -140,4 +129,29 @@ fn sockets() -> SocketLevels {
         SocketLevels: sockets_used tcp_inuse tcp_orphan tcp_tw tcp_alloc tcp_mem_pages udp_inuse udp_mem_pages
         tcp6_inuse udp6_inuse conntrack_count conntrack_max
     ]
+}
+
+fn tcp_settings() -> TcpSettings {
+    TcpSettings {
+        tcp_congestion: Some(CongestionControl::Cubic),
+        tcp_ecn: Some(1),
+        tcp_rmem: Some([1; 3]),
+        tcp_wmem: Some([1; 3]),
+        tcp_mem: Some([1; 3]),
+    }
+}
+
+fn system() -> SystemLevels {
+    SystemLevels {
+        secs: Some(60.0),
+        cpu_governor: Some(CpuGovernor::Schedutil),
+        cpu_idle_exit_us: Some(1),
+        swap_total_kb: Some(1),
+        swap_used_kb: Some(1),
+        disk_reads: Some(1),
+        disk_read_ms: Some(1),
+        disk_writes: Some(1),
+        disk_write_ms: Some(1),
+        fs_errors: Some(1),
+    }
 }
