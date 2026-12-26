@@ -51,6 +51,38 @@ pub enum ReaderName {
     /// The TTL of the answers to the echoes of the tick, one state for all paths and both families: the event `reply_ttl`
     /// (Linux, task 0668).
     EchoTtl,
+    /// The file `/proc/stat` of this host: the shares and the waiting programs of `cpu` in the records `counters` (Linux,
+    /// task 0684).
+    ProcStat,
+    /// The file `/proc/softirqs`: `net_softirqs` in `cpu`.
+    Softirqs,
+    /// The file `/proc/pressure/irq`: `irq_stall_us` in `cpu`. `no_source`: this kernel does not have it.
+    IrqPressure,
+    /// The interrupts of a path in `/proc/interrupts`: `interrupts` of the path in the records `counters`. `no_source`: no
+    /// line is certainly of this adapter, as for a USB adapter, or beside an interface with a longer name (`lan` and `lan-2`).
+    Interrupts,
+    /// The file `/proc/self/stat`: `own_cpu_ms` in `own` of the records `counters`.
+    OwnCpu,
+    /// The files `/proc/self/task/*/schedstat`: `own_cpu_wait_us` in `own`. `no_source`: this kernel does not count it.
+    OwnWait,
+    /// The files `status` of the process and of its threads: `own_rss_kb` and `own_forced_switches` in `own`. The state is
+    /// that of `/proc/self/status`.
+    OwnStatus,
+    /// The files `scaling_governor`: `cpu_governor` in `system` of the records `counters` (Linux, task 0684).
+    CpuGovernor,
+    /// The files of `cpuidle`: `cpu_idle_exit_us` in `system`.
+    CpuIdle,
+    /// The swap lines of `/proc/meminfo`: `swap_total_kb` and `swap_used_kb` in `system`.
+    Swap,
+    /// The line of the disk with the session in `/proc/diskstats`: `disk_*` in `system`. `no_source`: the file system has no
+    /// such line, as tmpfs, btrfs and overlay, or the kernel never counted for this disk
+    /// (`queue/iostats` = 0 from the start). When the count is turned off later, the state stays `on`.
+    SessionDisk,
+    /// The error count of ext4: `fs_errors` in `system`. `no_source`: another file system.
+    FsErrors,
+    /// The flags in `/proc/cpuinfo`: `virtual_machine` in the records `counters`, one time for each run. `no_source`: this
+    /// processor has no such list, as ARM.
+    VirtualMachine,
     /// A name of a newer version.
     #[serde(other)]
     Other,

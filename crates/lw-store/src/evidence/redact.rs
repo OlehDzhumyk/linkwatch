@@ -25,6 +25,7 @@
 //! kind of a newer version (`Unknown`) is copied as `{ts, type}` only.
 
 mod codes;
+mod cpu;
 mod events;
 mod probe;
 mod records;

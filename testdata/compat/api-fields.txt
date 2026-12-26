@@ -2040,3 +2040,61 @@ SurveyEntry.ext_busy_ms
 SurveyEntry.scan_ms
 WifiStation.ack_signal_avg_dbm
 WifiStation.beacon_signal_avg_dbm
+CpuCounters
+CpuCounters.cpu_busiest_pct
+CpuCounters.cpu_iowait_pct
+CpuCounters.cpu_irq_pct
+CpuCounters.cpu_softirq_pct
+CpuCounters.cpu_steal_pct
+CpuCounters.irq_stall_us
+CpuCounters.net_softirqs
+CpuCounters.net_softirqs_busiest_pct
+CpuCounters.procs_blocked
+CpuCounters.procs_running
+ReaderName = "irq_pressure"
+ReaderName = "proc_stat"
+ReaderName = "softirqs"
+RunCounters.cpu
+LinkCounters.interrupts
+LinkInterrupts
+LinkInterrupts.busiest_cpu
+LinkInterrupts.busiest_pct
+LinkInterrupts.count
+ReaderName = "interrupts"
+OwnCounters
+OwnCounters.own_cpu_ms
+OwnCounters.own_cpu_wait_us
+OwnCounters.own_forced_switches
+OwnCounters.own_rss_kb
+ReaderName = "own_cpu"
+ReaderName = "own_status"
+ReaderName = "own_wait"
+RunCounters.own
+CpuGovernor
+CpuGovernor = "conservative"
+CpuGovernor = "mixed"
+CpuGovernor = "ondemand"
+CpuGovernor = "other"
+CpuGovernor = "performance"
+CpuGovernor = "powersave"
+CpuGovernor = "schedutil"
+CpuGovernor = "userspace"
+ReaderName = "cpu_governor"
+ReaderName = "cpu_idle"
+ReaderName = "fs_errors"
+ReaderName = "session_disk"
+ReaderName = "swap"
+ReaderName = "virtual_machine"
+RunCounters.system
+RunCounters.virtual_machine
+SystemLevels
+SystemLevels.cpu_governor
+SystemLevels.cpu_idle_exit_us
+SystemLevels.disk_read_ms
+SystemLevels.disk_reads
+SystemLevels.disk_write_ms
+SystemLevels.disk_writes
+SystemLevels.fs_errors
+SystemLevels.secs
+SystemLevels.swap_total_kb
+SystemLevels.swap_used_kb

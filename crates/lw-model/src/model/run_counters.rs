@@ -1,7 +1,7 @@
 //! The link and host counters of one read during the run (task 0422).
 //!
 //! A counter is the change since the read before. `None` is unknown (first read, source not read,
-//! counter went down), never 0. `packets` has another rule: an absent counter did not change, if
+//! counter went down), never 0. `packets` and the groups of task 0684 have another rule: an absent counter did not change, if
 //! `not_seen` does not have its name ([`PacketCounters`], [`LinkPackets`]).
 
 use super::*;
@@ -22,12 +22,26 @@ pub struct RunCounters {
     /// not Linux).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub packets: Option<Box<PacketCounters>>,
+    /// The work of the CPUs of this host (task 0684). Absent: not read, as `packets`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cpu: Option<Box<CpuCounters>>,
+    /// The load of linkwatch itself (task 0684). Absent: not read, as `packets`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub own: Option<Box<OwnCounters>>,
     /// The sockets and the connection table now. Absent: not due in this round (each 60 s), or not read as `packets`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sockets: Option<Box<SocketLevels>>,
     /// The TCP settings. Only in one line of a run; absent in the others.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tcp_settings: Option<Box<TcpSettings>>,
+    /// The clock rule, swap and the disk with the session (task 0684). Absent as `sockets`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub system: Option<Box<SystemLevels>>,
+    /// The processor says that this system runs in a virtual machine (the flag `hypervisor` of `/proc/cpuinfo`, task 0684).
+    /// Only in one line of a run, the first in nearly each run. Absent in all lines: not known. An ARM processor has no such
+    /// flag, so there the name is in `not_seen`: that is not "no".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub virtual_machine: Option<bool>,
     /// Echo answers that reached one of our probe sockets and were not the answer to its echo (another sequence number or
     /// token), of all echo probes of this program since the line before (task 0668). Each one was ignored, so it changed
     /// no result. Absent: none, or an older version.
@@ -39,9 +53,9 @@ pub struct RunCounters {
     pub echo_late_unwatched: Option<u64>,
     /// The sources that this read did not see: no file, no permission, not Linux. `<source>` for
     /// the host, `<iface>:<source>` for a path. Not seen is unknown, never good. For the counters of
-    /// `packets` also: the source was read, but its change is not known (a lower value than before, or
-    /// no value at the read before). A system that is not Linux does not name the sources of `packets`,
-    /// `sockets`, `igmp` and `tcp_settings` here: `reader_state` says `not_built` one time for the run.
+    /// `packets`, `cpu`, `own` and `system` also: the source was read, but its change is not known (a lower value than before, or
+    /// no value at the read before). A system that is not Linux does not name the sources of `packets`, `cpu`, `own`,
+    /// `sockets`, `igmp`, `system`, `virtual_machine` and `tcp_settings` here: `reader_state` says `not_built` one time for the run.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[cfg_attr(feature = "ts", ts(optional = nullable))]
     pub not_seen: Vec<String>,
@@ -80,6 +94,9 @@ pub struct LinkCounters {
     /// `<iface>:igmp` is in `not_seen`, for example for an interface without IPv4.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub igmp: Option<IgmpLevel>,
+    /// The interrupts of the adapter (task 0684). Absent: not read, as `packets`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub interrupts: Option<LinkInterrupts>,
 }
 
 /// The counters of the measuring host.

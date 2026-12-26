@@ -15,18 +15,20 @@ pub struct Psi {
 }
 
 impl Psi {
-    /// None: no file (a kernel without PSI, not Linux) or no `some` line.
+    /// None: no file (a kernel without PSI, not Linux) or no line of the two.
     pub fn read(file: &Path) -> Option<Self> {
         Self::parse(&super::sys::text(file)?)
     }
 
-    fn parse(text: &str) -> Option<Self> {
+    /// `irq` has only the line `full`.
+    pub(super) fn parse(text: &str) -> Option<Self> {
         let line = |start: &str| text.lines().find(|l| l.starts_with(start));
-        let some = line("some ")?;
+        let (some, full) = (line("some "), line("full "));
+        some.or(full)?;
         Some(Self {
-            some_avg10: field(some, "avg10="),
-            some_total_us: field(some, "total="),
-            full_total_us: line("full ").and_then(|l| field(l, "total=")),
+            some_avg10: some.and_then(|l| field(l, "avg10=")),
+            some_total_us: some.and_then(|l| field(l, "total=")),
+            full_total_us: full.and_then(|l| field(l, "total=")),
         })
     }
 }
@@ -45,6 +47,8 @@ mod tests {
         assert_eq!(Psi::parse(text), Some(Psi { some_avg10: Some(12.5), some_total_us: Some(123), full_total_us: Some(5) }));
         let old_cpu = "some avg10=0.00 avg60=0.00 avg300=0.00 total=9\n";
         assert_eq!(Psi::parse(old_cpu).map(|p| (p.some_total_us, p.full_total_us)), Some((Some(9), None)), "no `full` line is not 0");
+        let irq = "full avg10=0.00 avg60=0.00 avg300=0.00 total=8\n";
+        assert_eq!(Psi::parse(irq), Some(Psi { full_total_us: Some(8), ..Default::default() }), "`irq` has no `some` line");
         assert_eq!(Psi::parse("garbage"), None);
     }
 }

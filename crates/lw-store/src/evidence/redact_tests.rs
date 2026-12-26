@@ -606,6 +606,39 @@ fn a_counters_line_keeps_the_packets_the_sockets_and_the_settings() {
     assert_eq!((quiet.get("sockets"), quiet.get("tcp_settings"), quiet["links"][0].get("igmp")), (None, None, None));
 }
 
+/// Task 0684: the bundle has each value of what the host did, 0 also, and the name of each one that is not known.
+#[test]
+fn a_counters_line_keeps_what_the_host_did() {
+    let mut line: serde_json::Value = serde_json::from_str(
+        r#"{
+        "type": "counters", "secs": 10.0, "host": {},
+        "links": [{"iface": "eth0", "interrupts": {"count": 0, "busiest_cpu": 11, "busiest_pct": 12.5}}],
+        "cpu": {
+            "cpu_busiest_pct": 0.0, "cpu_irq_pct": 1.5, "cpu_softirq_pct": 2.5, "cpu_iowait_pct": 3.5, "cpu_steal_pct": 4.5,
+            "procs_running": 0, "procs_blocked": 6, "net_softirqs": 7, "net_softirqs_busiest_pct": 8.5, "irq_stall_us": 9
+        },
+        "own": {"own_cpu_ms": 0, "own_cpu_wait_us": 21, "own_forced_switches": 22, "own_rss_kb": 23},
+        "system": {
+            "secs": 60.0, "cpu_governor": "schedutil", "cpu_idle_exit_us": 31, "swap_total_kb": 32, "swap_used_kb": 0,
+            "disk_reads": 33, "disk_read_ms": 34, "disk_writes": 35, "disk_write_ms": 36, "fs_errors": 37
+        },
+        "virtual_machine": false
+    }"#,
+    )
+    .unwrap();
+    // Each value but two is a source of `not_seen` too.
+    let groups = ["cpu", "own", "system"];
+    let mut names: Vec<String> = groups.iter().flat_map(|g| line[*g].as_object().unwrap().keys().cloned()).collect();
+    names.retain(|n| n != "net_softirqs_busiest_pct" && n != "secs");
+    names.extend(["eth0:interrupts", "virtual_machine"].map(String::from));
+    line["not_seen"] = serde_json::json!(names);
+    let mut want = line.clone();
+    // A raw total stays in the session.
+    want["system"].as_object_mut().unwrap().remove("fs_errors");
+    want["ts"] = bundled(line.clone())["ts"].clone();
+    assert_eq!(bundled(line), want);
+}
+
 /// Task 0598 (0534 f4): the copy of a `manager` event keeps its codes. A code word that this
 /// version does not know, and a key that it does not know, bring no text into the bundle.
 #[test]

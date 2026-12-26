@@ -2,6 +2,7 @@
 //! shared rules for names and addresses, and says how to add a field). Every type and every field
 //! is named, with no `_` arm and no `..`.
 
+use super::cpu::{cpu_counters, link_interrupts, own_counters, system_levels};
 use super::probe::{multi, probe};
 use super::transport::{igmp_level, link_packets, packet_counters, socket_levels, tcp_settings_part};
 use super::{Obj, Redactor, Section, codes, holds_private, link};
@@ -282,7 +283,21 @@ fn lan(ts: DateTime<Utc>, l: &LanSample) -> Value {
 }
 
 fn counters(ts: DateTime<Utc>, c: &RunCounters) -> Value {
-    let RunCounters { secs, links, host, packets, sockets, tcp_settings, echo_wrong_token, echo_late_unwatched, not_seen } = c;
+    let RunCounters {
+        secs,
+        links,
+        host,
+        packets,
+        cpu,
+        own,
+        sockets,
+        tcp_settings,
+        system,
+        virtual_machine,
+        echo_wrong_token,
+        echo_late_unwatched,
+        not_seen,
+    } = c;
     let ifaces: Vec<&str> = links.iter().map(|l| l.iface.as_str()).collect();
     let not_seen: Vec<String> = not_seen.iter().map(|text| codes::not_seen(text, &ifaces)).collect();
     let links: Vec<Value> = links.iter().map(link_counters).collect();
@@ -292,9 +307,13 @@ fn counters(ts: DateTime<Utc>, c: &RunCounters) -> Value {
         .put("host", host_counters(host))
         // Absent: not read. An empty group says that it was read and that no counter changed (task 0683).
         .put("packets", packets.as_deref().map(packet_counters))
+        .put("cpu", cpu.as_deref().map(cpu_counters))
+        .put("own", own.as_deref().map(own_counters))
         // Absent: not due in this round, or not read.
         .put("sockets", sockets.as_deref().map(socket_levels))
         .put("tcp_settings", tcp_settings.as_deref().map(tcp_settings_part))
+        .put("system", system.as_deref().map(system_levels))
+        .put("virtual_machine", virtual_machine)
         .put("echo_wrong_token", echo_wrong_token)
         .put("echo_late_unwatched", echo_late_unwatched)
         // The sources that this read could not see, as codes. Absent: each source was seen. In a
@@ -317,6 +336,7 @@ fn link_counters(l: &LinkCounters) -> Value {
         tx_watchdog,
         packets,
         igmp,
+        interrupts,
     } = l;
     Obj::part()
         .put("iface", iface)
@@ -330,6 +350,7 @@ fn link_counters(l: &LinkCounters) -> Value {
         .put("tx_watchdog", tx_watchdog.as_ref().map(tx_watchdog_part))
         .put("packets", packets.as_ref().map(link_packets))
         .put("igmp", igmp.as_ref().map(igmp_level))
+        .put("interrupts", interrupts.as_ref().map(link_interrupts))
         .done()
 }
 

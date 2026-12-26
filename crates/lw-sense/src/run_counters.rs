@@ -5,14 +5,27 @@
 //! The state table of the hard cases is in the task file `tasks/0422-collect-run-counters.md`.
 
 use crate::model::{HostCounters, LinkCounters, LinkPackets, ReaderName, RunCounters};
+use crate::tx_watchdog::PathRead;
 use std::path::{Path, PathBuf};
 
+mod cpu_split;
+#[cfg(test)]
+#[cfg(target_os = "linux")]
+mod cpu_split_tests;
 mod host;
+mod irq;
+#[cfg(test)]
+#[cfg(target_os = "linux")]
+mod irq_tests;
 mod levels;
 mod link;
 #[cfg(test)]
 #[path = "run_counters_tests.rs"]
 mod not_seen_tests;
+mod own;
+#[cfg(test)]
+#[cfg(target_os = "linux")]
+mod own_tests;
 mod psi;
 // The reads per system (docs/design/platform-seam.md): a file and its pair with the same functions.
 #[cfg(target_os = "linux")]
@@ -20,6 +33,10 @@ mod sys;
 #[cfg(not(target_os = "linux"))]
 #[path = "run_counters/sys_other.rs"]
 mod sys;
+mod system;
+#[cfg(test)]
+#[cfg(target_os = "linux")]
+mod system_tests;
 #[cfg(test)]
 mod tests;
 mod transport;
@@ -27,9 +44,12 @@ mod transport;
 #[cfg(target_os = "linux")]
 mod transport_tests;
 
+use cpu_split::CpuRead;
 use host::HostRead;
+use irq::IrqRead;
 pub use levels::HostLevels;
 pub use link::LinkRead;
+use own::OwnRead;
 pub use psi::Psi;
 pub use transport::SourceRead;
 use transport::{PacketRead, Table, growth, outcome};
@@ -51,6 +71,9 @@ struct Reading {
     links: Vec<Option<LinkRead>>,
     host: HostRead,
     packets: PacketRead,
+    cpu: CpuRead,
+    irq: IrqRead,
+    own: OwnRead,
 }
 
 impl Collector {
@@ -73,6 +96,8 @@ impl Collector {
                 let link = now.links.get(n).and_then(Option::as_ref);
                 let mut out = link_counters(iface, &base, link, old, &mut not_seen);
                 out.packets = link.map(|link| link_packets(iface, link, before.map(|_| old), &mut not_seen));
+                let same = link.zip(old).is_some_and(|(now, old)| now.ifindex == old.ifindex);
+                out.interrupts = link.map(|_| now.irq.since(n, iface, before.map(|b| &b.irq), same, &mut not_seen));
                 out
             })
             .collect();
@@ -80,14 +105,22 @@ impl Collector {
         // On a system without these files the group is absent and no line repeats the names: `reader_state` says
         // `not_built` one time for the run.
         let packets = self.built.then(|| Box::new(now.packets.since(before.map(|b| &b.packets), &mut not_seen)));
+        let cpu = self.built.then(|| Box::new(now.cpu.since(before.map(|b| &b.cpu), &mut not_seen)));
+        let own = self.built.then(|| Box::new(now.own.since(before.map(|b| &b.own), &mut not_seen)));
         let secs = before.map(|b| mono_ns.saturating_sub(b.mono_ns) as f64 / 1e9);
         self.before = Some(now);
-        RunCounters { secs, links, host, packets, not_seen, ..Default::default() }
+        RunCounters { secs, links, host, packets, cpu, own, not_seen, ..Default::default() }
     }
 
-    /// What the last read of each source of the packet counters gave, for `reader_state`.
+    /// What the last read of each source of the whole host and of linkwatch itself gave, for `reader_state`.
     pub fn sources(&self) -> &[SourceRead] {
         &self.sources
+    }
+
+    /// What the last read said about the interrupts of each path, for `reader_state`.
+    pub fn interrupts(&self) -> Vec<PathRead> {
+        let Some(last) = &self.before else { return Vec::new() };
+        self.ifaces.iter().enumerate().map(|(n, iface)| (iface.clone(), last.irq.result(n).map_err(Into::into))).collect()
     }
 
     /// Reads each file one time: `/proc/net/snmp` is for the host counters and for the packet counters.
@@ -97,11 +130,22 @@ impl Collector {
         let packets = PacketRead::of(&snmp, &netstat);
         let host = HostRead::read(&self.root, &snmp);
         let [snmp_file, netstat_file] = &files;
+        let (cpu, cpu_sources) = CpuRead::read(&self.root);
         self.sources = vec![
             (ReaderName::ProcSnmp, outcome(snmp_file, packets.has_snmp())),
             (ReaderName::ProcNetstat, outcome(netstat_file, packets.has_netstat())),
         ];
-        Reading { mono_ns, links: self.ifaces.iter().map(|i| LinkRead::of(&self.root, i)).collect(), host, packets }
+        let (own, own_sources) = OwnRead::read(&self.root);
+        self.sources.extend(cpu_sources.into_iter().chain(own_sources));
+        Reading {
+            mono_ns,
+            links: self.ifaces.iter().map(|i| LinkRead::of(&self.root, i)).collect(),
+            host,
+            packets,
+            cpu,
+            irq: IrqRead::read(&self.root, &self.ifaces),
+            own,
+        }
     }
 }
 

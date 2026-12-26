@@ -48,6 +48,17 @@ impl Tree {
         let t = Tree(std::env::temp_dir().join(format!("lw-sense-run-counters-{}", uuid::Uuid::new_v4())));
         t.link(2, 5);
         t.host(100, &[(0, 7), (1, 0)]);
+        t.idle_cpu(0);
+        t.put("proc/self/stat", "7 (linkwatch) S 1 7 7 0 -1 0 0 0 0 0 5 5 0 0 20 0 1 0 9 9 9\n");
+        t.put("proc/self/status", "VmRSS:\t 9000 kB\n");
+        t.put("proc/self/task/7/schedstat", "5 5 5\n");
+        t.put("proc/self/task/7/status", "nonvoluntary_ctxt_switches:\t5\n");
+        t.put("proc/interrupts", "      CPU0\n 45:   7   IO-APIC   45-edge   eth0\n");
+        t.put(
+            "proc/softirqs",
+            "                    CPU0       CPU1\n      NET_TX:          1          2\n      NET_RX:          3          4\n",
+        );
+        t.put("proc/pressure/irq", "full avg10=0.00 avg60=0.00 avg300=0.00 total=9\n");
         t
     }
 
@@ -67,6 +78,7 @@ impl Tree {
         let base = "sys/class/net/eth0";
         self.put(&format!("{base}/ifindex"), &format!("{ifindex}\n"));
         self.put(&format!("{base}/carrier_changes"), &format!("{n}\n"));
+        self.put(&format!("{base}/device/uevent"), "DRIVER=planted\n");
         self.put(&format!("{base}/speed"), "1000\n");
         self.put(&format!("{base}/duplex"), "full\n");
         for name in ["rx_errors", "tx_errors", "rx_dropped", "tx_dropped", "rx_crc_errors", "rx_frame_errors"] {
@@ -119,8 +131,31 @@ impl Tree {
         self.put("proc/net/softnet_stat", &cpus.iter().map(line).collect::<String>());
     }
 
-    pub(super) fn collector(&self) -> Collector {
-        Collector::new(&self.0, vec!["eth0".into()])
+    /// A host with one CPU that was idle for `ticks`.
+    pub(super) fn idle_cpu(&self, ticks: u64) {
+        let row = |name: &str| format!("{name} 1 2 3 {ticks} 5 6 7 8 0 0\n");
+        self.put("proc/stat", &format!("{}{}procs_running 1\nprocs_blocked 0\n", row("cpu "), row("cpu0")));
+    }
+
+    pub(super) fn collector(&self) -> Clocked<'_> {
+        Clocked { tree: self, collector: Collector::new(&self.0, vec!["eth0".into()]) }
+    }
+}
+
+/// A collector on a host whose CPU time goes on between two reads, as on a real one.
+pub(super) struct Clocked<'a> {
+    tree: &'a Tree,
+    collector: Collector,
+}
+
+impl Clocked<'_> {
+    pub(super) fn read(&mut self, mono_ns: u64) -> RunCounters {
+        self.tree.idle_cpu(mono_ns / 10_000_000);
+        self.collector.read(mono_ns)
+    }
+
+    pub(super) fn sources(&self) -> &[SourceRead] {
+        self.collector.sources()
     }
 }
 
@@ -130,9 +165,9 @@ impl Drop for Tree {
     }
 }
 
-/// The first path without its packets, which `transport_tests.rs` checks.
+/// The first path without its packets and interrupts, which `transport_tests.rs` and `irq_tests.rs` check.
 fn eth0(c: &RunCounters) -> LinkCounters {
-    LinkCounters { packets: None, ..c.links.first().cloned().unwrap_or_default() }
+    LinkCounters { packets: None, interrupts: None, ..c.links.first().cloned().unwrap_or_default() }
 }
 
 /// Every counter of the path has the change `d`.
@@ -150,6 +185,7 @@ fn link_change(d: Option<u64>) -> LinkCounters {
         tx_watchdog: None,
         packets: None,
         igmp: None,
+        interrupts: None,
     }
 }
 
@@ -333,7 +369,7 @@ fn the_ipv6_errors_are_read_by_name_and_a_missing_counter_or_file_is_not_seen() 
 #[test]
 fn a_host_without_the_sources_lists_them_as_not_seen() {
     let t = Tree::new();
-    t.remove("proc/pressure");
+    ["cpu", "io", "memory"].iter().for_each(|name| t.remove(&format!("proc/pressure/{name}")));
     let mut c = t.collector();
     c.read(S);
     let old_kernel = c.read(2 * S);
@@ -355,5 +391,10 @@ fn a_host_without_the_sources_lists_them_as_not_seen() {
     none.read(S);
     let no_linux = none.read(2 * S);
     assert_eq!(no_linux.host, HostCounters::default());
-    assert_eq!(no_linux.not_seen.len(), 59, "the interface, 20 host sources and 38 packet counters: {:?}", no_linux.not_seen);
+    assert_eq!(
+        no_linux.not_seen.len(),
+        72,
+        "the interface, 20 host sources, 38 packet counters, 9 of the CPUs and 4 of linkwatch: {:?}",
+        no_linux.not_seen
+    );
 }
