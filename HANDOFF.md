@@ -18,7 +18,7 @@ Updated: 2026-12-25 by coordinator thread 14 (clean-up of tasks, reviews and doc
 | Task | Branch | T3 thread | Next action |
 |------|--------|-----------|-------------|
 | Analysis concept (owner 2026-12-25) | – | – | ready to start: the documents are correct (0856 merged), the paths of `.git/briefs/analysis-concept.md` exist. Remove its DRAFT line, then Fable 5.2 (`claude-fable-5-2`, `high`), read-only. It must not see the audit |
-| 0684 CPU, interrupts, own load | `t3/task-0684` | "0684" (child of coordinator thread 14) | round 2 with the worker (f1 to f5 of `reviews/*-0684-*-r1.md`); then a fresh review, merge, full CI, push |
+| 0684 CPU, interrupts, own load | `t3/task-0684` | "0684" (child of coordinator thread 14) | last repair with the worker (f1 of `reviews/*-0684-*-r2.md`), no round 3: close by `ak review verify`, merge, full CI, push |
 | 0600 analyzer reads the new signals (paused at 6c438ec1) | `t3/task-0600-1` | "0600" | after the collectors; review r2 has open musts. Plan: `.git/handover/report-0654.md` |
 | Trial of `ak ui` (`docs/ui/`) | `trial/ak-ui-docs` | – | not pushed; keep. Result: `.git/handover/ak-ui-trial-2026-12-25.md`; merge is allowed: 0855 |
 
