@@ -16,13 +16,26 @@
 
 mod channel_load;
 mod counters;
+mod host;
+mod sample;
 mod scan;
 #[cfg(test)]
 mod tests;
 mod wifi;
 
 /// All rows, one list for each record or part of a record.
-pub const PARTS: &[&[Row]] = &[channel_load::ROWS, counters::ROWS, counters::PACKETS, scan::ROWS, wifi::ROWS];
+pub const PARTS: &[&[Row]] = &[
+    channel_load::ROWS,
+    counters::ROWS,
+    counters::PACKETS,
+    host::HOST_ROWS,
+    host::LAN,
+    host::ROUTER,
+    host::SPEED,
+    sample::ROWS,
+    scan::ROWS,
+    wifi::ROWS,
+];
 
 /// All rows.
 pub fn rows() -> impl Iterator<Item = &'static Row> {
@@ -142,7 +155,7 @@ pub enum Unit {
     None,
     /// true or false.
     YesNo,
-    /// One word of a closed list.
+    /// One word that linkwatch chooses, as a state or an error code.
     Word,
     /// Free text, or a text as another program gave it.
     Text,
@@ -285,6 +298,8 @@ pub enum NotRead {
     AbsentFalse,
     /// 0 is not written, so an absent field is 0 or not read.
     AbsentZero,
+    /// 0 or `false` is written for a read that failed or was not possible, so a real 0 or `false` looks the same.
+    ZeroWritten,
     /// An empty list or map is not written, or an empty one is written also for a failed read: "none" and "not read" look
     /// the same.
     EmptyList,
