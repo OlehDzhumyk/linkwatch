@@ -75,6 +75,8 @@ const UNKNOWN: Source = Source { reader: "lw-model: model/event_kind.rs", period
 
 /// A state that holds until the next event of the kind.
 const HOLDS: Kind = K::Level(Hold::NextChange);
+/// Each finished start check writes it, also when it is the same.
+const EACH_CHECK: Kind = K::Level(Hold::NextRead);
 const FOR_RUN: Kind = K::Level(Hold::Run);
 
 const NEVER: &[NotRead] = &[N::Never];
@@ -110,7 +112,7 @@ pub(super) const RUN_ROWS: &[Row] = &[
     row("event.stop", K::Event, U::None, B::None, NO_EVENT, F::Code("lw-session: acc.rs, take"), &STOP),
     row("event.stop.reason", K::Event, U::Word, B::None, NEVER, F::Code("lw-session: acc.rs, take"), &STOP),
     row("event.readiness", K::Event, U::None, B::None, &[N::NoLine], READINESS, &READY),
-    row("event.readiness.level", HOLDS, U::Word, B::None, NEVER, READINESS, &READY),
+    row("event.readiness.level", EACH_CHECK, U::Word, B::None, NEVER, READINESS, &READY),
     row("event.state_change", K::Event, U::None, B::None, NO_EVENT, NONE, &STATE),
     row("event.state_change.iface", K::Key, U::Name, B::None, NEVER, NONE, &STATE),
     row("event.state_change.from", K::Event, U::Word, B::None, NEVER, NONE, &STATE),
@@ -123,7 +125,8 @@ pub(super) const RUN_ROWS: &[Row] = &[
     row("event.verdict_change.from_router_unproven", K::Event, U::YesNo, B::None, FALSE, NONE, &VERDICT),
     row("event.verdict_change.to_router_unproven", HOLDS, U::YesNo, B::None, FALSE, NONE, &VERDICT),
     row("event.verdict_change.prev_duration_s", K::Event, U::Seconds, B::None, NEVER, NONE, &VERDICT),
-    row("event.verdict_change.host_stalled", HOLDS, U::YesNo, B::None, FALSE, CANARY, &VERDICT),
+    // The writer compares the verdict only (`tick/verdict_track.rs`): a stall that starts or ends alone writes no event.
+    row("event.verdict_change.host_stalled", K::Event, U::YesNo, B::None, FALSE, CANARY, &VERDICT),
     row("event.clock_jump", K::Event, U::None, B::None, NO_SIGNAL, CONTEXT, &CLOCK),
     row("event.clock_jump.wall_delta_s", K::Event, U::Seconds, B::None, NEVER, CONTEXT, &CLOCK),
     row("event.clock_jump.mono_delta_s", K::Event, U::Seconds, B::None, NEVER, NONE, &CLOCK),
@@ -141,6 +144,7 @@ pub(super) const RUN_ROWS: &[Row] = &[
     ),
     row("event.disk_pressure", K::Event, U::None, B::None, NO_EVENT, NONE, &DISK),
     row("event.disk_pressure.free_bytes", K::Event, U::Bytes, B::None, NEVER, NONE, &DISK),
+    // A new run starts at `normal` and writes no event for it: the mode of the run before does not hold.
     row("event.disk_pressure.mode", HOLDS, U::Word, B::None, NEVER, NONE, &DISK),
     row("event.task_restart", K::Event, U::None, B::None, NO_EVENT, CONTEXT, &TASK),
     row("event.task_restart.task", K::Event, U::Name, B::None, NEVER, CONTEXT, &TASK),
@@ -158,6 +162,7 @@ pub(super) const RUN_ROWS: &[Row] = &[
 
 pub(super) const STORE_ROWS: &[Row] = &[
     row("event.retention", K::Event, U::None, B::None, NO_EVENT, KEPT, &PASS),
+    // The writer compares `clock` and `over_budget_bytes` with a state file, so they hold also over a restart of linkwatch.
     row("event.retention.clock", HOLDS, U::Word, B::None, NEVER, AGE_WAITS, &PASS),
     // The writer always has it (`retention/mod.rs`, `event_of`).
     row("event.retention.since", K::Event, U::Time, B::None, NEVER, AGE_WAITS, &PASS),
@@ -182,7 +187,7 @@ pub(super) const STORE_ROWS: &[Row] = &[
     // Absent: the level is not `deep`.
     row("event.evidence_level.until", HOLDS, U::Time, B::None, NOT_HERE, NONE, &EVIDENCE),
     row("event.evidence_level.why", K::Event, U::Word, B::None, NEVER, NONE, &EVIDENCE),
-    // Not written: each source of the level is open.
+    // Not written: each source of the level is open. A change of this list alone writes no event.
     row("event.evidence_level.not_met", K::List, U::Word, B::None, NOT_HERE, NONE, &EVIDENCE),
     row("event.mark", K::Event, U::None, B::None, NO_EVENT, MARKS, &MARK),
     row("event.mark.id", K::Key, U::Name, B::None, NEVER, MARKS, &MARK),

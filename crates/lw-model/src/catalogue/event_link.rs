@@ -109,25 +109,28 @@ pub(super) const LINK_ROWS: &[Row] = &[
     row("event.link_change.to.gateway", HOLDS, U::Address, B::None, LINK_ADDRESS, NONE, &LINK),
     row("event.link_change.to.rx_bytes", IFACE_TOTAL, U::Bytes, B::None, LINK_FALSE, NONE, &LINK),
     row("event.link_change.to.tx_bytes", IFACE_TOTAL, U::Bytes, B::None, LINK_FALSE, NONE, &LINK),
-    row("event.link_change.to.ipv6", HOLDS, U::Address, B::None, LINK_IPV6, NONE, &LINK),
-    row("event.link_change.to.gateway6", HOLDS, U::Address, B::None, LINK_IPV6, NONE, &LINK),
-    row("event.link_change.to.ipv6_dad_failed", HOLDS, U::YesNo, B::None, LINK_DAD, NONE, &LINK),
+    // `lw-run: tick/links.rs, link_key` does not compare the three IPv6 fields: a change of them alone writes no event.
+    row("event.link_change.to.ipv6", K::Event, U::Address, B::None, LINK_IPV6, NONE, &LINK),
+    row("event.link_change.to.gateway6", K::Event, U::Address, B::None, LINK_IPV6, NONE, &LINK),
+    row("event.link_change.to.ipv6_dad_failed", K::Event, U::YesNo, B::None, LINK_DAD, NONE, &LINK),
     row("event.dhcp_lease", K::Event, U::None, B::None, NO_SIGNAL, NONE, &LEASE),
     row("event.dhcp_lease.iface", K::Key, U::Name, B::None, NEVER, NONE, &LEASE),
     row("event.dhcp_lease.lease", K::Group, U::None, B::None, NOT_SEEN, NONE, &LEASE),
-    row("event.dhcp_lease.lease.source", HOLDS, U::Word, B::None, &[N::NoGroup], NONE, &LEASE),
+    // `lease/watch.rs, differences` compares the addresses of the server and of the DNS servers, and the own address (not
+    // stored). A change of the source, of a role or of a time alone writes no event.
+    row("event.dhcp_lease.lease.source", K::Event, U::Word, B::None, &[N::NoGroup], NONE, &LEASE),
     row("event.dhcp_lease.lease.server", K::Group, U::None, B::None, IN_LEASE, NONE, &LEASE),
-    row("event.dhcp_lease.lease.server.role", HOLDS, U::Word, B::None, &[N::NoGroup], NONE, &LEASE),
+    row("event.dhcp_lease.lease.server.role", K::Event, U::Word, B::None, &[N::NoGroup], NONE, &LEASE),
     row("event.dhcp_lease.lease.server.addr", HOLDS, U::Address, B::None, PUBLIC_ONLY, NONE, &LEASE),
     row("event.dhcp_lease.lease.dns", K::List, U::None, B::None, &[N::EmptyList, N::NoGroup], NONE, &LEASE),
-    row("event.dhcp_lease.lease.dns[].role", HOLDS, U::Word, B::None, NEVER, NONE, &LEASE),
+    row("event.dhcp_lease.lease.dns[].role", K::Event, U::Word, B::None, NEVER, NONE, &LEASE),
     row("event.dhcp_lease.lease.dns[].addr", HOLDS, U::Address, B::None, PUBLIC_ONLY, NONE, &LEASE),
     // The time that the file states, else the time of its last write.
     row("event.dhcp_lease.lease.start", K::Event, U::Time, B::None, &[N::NoGroup], NONE, &LEASE),
-    // Seconds from `start`.
-    row("event.dhcp_lease.lease.lease_s", HOLDS, U::Seconds, B::None, IN_LEASE, NONE, &LEASE),
-    row("event.dhcp_lease.lease.renew_s", HOLDS, U::Seconds, B::None, IN_LEASE, NONE, &LEASE),
-    row("event.dhcp_lease.lease.rebind_s", HOLDS, U::Seconds, B::None, IN_LEASE, NONE, &LEASE),
+    // Seconds from `start`. A change of these times alone writes no event.
+    row("event.dhcp_lease.lease.lease_s", K::Event, U::Seconds, B::None, IN_LEASE, NONE, &LEASE),
+    row("event.dhcp_lease.lease.renew_s", K::Event, U::Seconds, B::None, IN_LEASE, NONE, &LEASE),
+    row("event.dhcp_lease.lease.rebind_s", K::Event, U::Seconds, B::None, IN_LEASE, NONE, &LEASE),
     // Not written: the first read, or seen again as before.
     row("event.dhcp_lease.changed", K::List, U::Word, B::None, &[N::NothingThere], NONE, &LEASE),
     row("event.dhcp_lease.prev_server", K::Group, U::None, B::None, GIVEN, NONE, &LEASE),
@@ -192,7 +195,9 @@ pub(super) const KERNEL_ROWS: &[Row] = &[
     // Absent: the event is about the program or the reader.
     row("event.manager.iface", K::Key, U::Name, B::None, &[N::NothingThere], NONE, &MANAGER),
     row("event.manager.role", K::Key, U::Word, B::None, &[N::NothingThere], NONE, &MANAGER),
-    row("event.manager.new_state", HOLDS, U::Number, B::None, OTHER_KIND, NONE, &MANAGER),
+    // The program sends it at its change; linkwatch compares nothing. A run writes no first state, and `gap` says that signals
+    // are missing.
+    row("event.manager.new_state", K::Event, U::Number, B::None, OTHER_KIND, NONE, &MANAGER),
     row("event.manager.old_state", K::Event, U::Number, B::None, OTHER_KIND, NONE, &MANAGER),
     row("event.manager.reason", K::Event, U::Number, B::None, OTHER_KIND, NONE, &MANAGER),
     // Negative: this host ended the link.
@@ -202,7 +207,7 @@ pub(super) const KERNEL_ROWS: &[Row] = &[
     row("event.manager.assoc_status", K::Event, U::Number, B::None, &[N::NothingThere, N::AbsentZero, N::LostMark], NONE, &MANAGER),
     // Absent: no roam that ended well, never "0 ms".
     row("event.manager.roam_ms", K::Event, U::Milliseconds, B::None, OTHER_KIND, NONE, &MANAGER),
-    row("event.manager.state", HOLDS, U::Word, B::None, OTHER_KIND, NONE, &MANAGER),
+    row("event.manager.state", K::Event, U::Word, B::None, OTHER_KIND, NONE, &MANAGER),
     row("event.manager.why", K::Event, U::Word, B::None, OTHER_KIND, NONE, &MANAGER),
     row("event.manager.lost", LOST, U::Count, B::None, GIVEN, NONE, &MANAGER),
     row("event.log_fact", K::Event, U::None, B::None, NO_MESSAGE, NONE, &JOURNAL),
