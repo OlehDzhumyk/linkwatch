@@ -17,7 +17,7 @@ Updated: 2026-12-26 by coordinator thread 14 (wave closed: 0856 and 0684 merged;
 ## 2. In flight
 | Task | Branch | T3 thread | Next action |
 |------|--------|-----------|-------------|
-| Analysis concept (owner 2026-12-25) | – | "Analysis concept (Fable)" | runs; report `.git/handover/analysis-concept-2026-12-25.md`; show the owner its section 10. No audit for it |
+| Analysis concept (owner 2026-12-25) | – | done | `.git/handover/analysis-concept-2026-12-25.md`; the owner answers its section 10 (section 4, row 20). After a yes: P1-P7 into the collector tasks |
 | 0600 analyzer reads the new signals (paused at 6c438ec1) | `t3/task-0600-1` | "0600" | after the collectors; review r2 has open musts. Plan: `.git/handover/report-0654.md` |
 | Trial of `ak ui` (`docs/ui/`) | `trial/ak-ui-docs` | – | not pushed; keep. Result: `.git/handover/ak-ui-trial-2026-12-25.md`; merge is allowed: 0855 |
 
@@ -45,6 +45,7 @@ Before a release read each `.git/handover/private-*.md` (router item: 0852; jour
 | 4 | Real computers: Windows (0680, 0681), cable (0221), Raspberry Pi and rpm host (0601), phone (0576) | wait |
 | 14 | Not chosen: GitHub protection of `master` and `v*` tags; `SECURITY.md`; a linter for promises without `await` | yes |
 | 19 | Plan editor: `docs/design/site-editor.md` section 12 and its mockup (0778, 0779, 0781-0783) | list first, then look, then the drawing |
+| 20 | Analysis concept, 5 questions: preparation P1-P7 now; kinds of a mark; no probabilities; repeats without a name; steps S2-S4 before 0629 | yes to all |
 | 6 | An older version of this file, in public git history, holds a Wi-Fi network name | leave history; no new names |
 
 ## 5. Known traps
