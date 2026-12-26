@@ -31,6 +31,8 @@ const DNS6: Source = Source { reader: "lw-sense: probe/dns6.rs", ..DNS };
 const STATE: Kind = K::Level(Hold::NextRead);
 /// It is true for the tick of the line, not for the time after it.
 const THIS_TICK: Kind = K::Level(Hold::PeriodBefore);
+/// The kernel counts from the time when it made the interface.
+const IFACE_TOTAL: Kind = K::Counter(Since::InterfaceStart);
 const CHANGE: Kind = K::Counter(Since::ReadBefore);
 const BETWEEN: Base = B::NotStored("the time from sample.t of the line before to sample.t of this one");
 
@@ -42,6 +44,8 @@ const IN_LINK: &[NotRead] = &[N::NoGroup];
 const LINK_FALSE: &[NotRead] = &[N::NoGroup, N::ZeroWritten];
 /// No address is an answer; a failed read of the address looks the same.
 const LINK_ADDRESS: &[NotRead] = &[N::NoGroup, N::NothingThere, N::Absent];
+/// As `LINK_ADDRESS`. An address without a netmask gives 32.
+const LINK_PREFIX: &[NotRead] = &[N::NoGroup, N::NothingThere, N::Absent, N::Placeholder("32")];
 /// As `LINK_ADDRESS`. IPv6 can be off in the config too, and a platform can lack the IPv6 part.
 const LINK_IPV6: &[NotRead] = &[N::NoGroup, N::NothingThere, N::Absent, N::SignalSet];
 /// No gateway or no usable link, or the probe did not leave the host (`tick/local_error.rs`).
@@ -86,10 +90,10 @@ pub(super) const ROWS: &[Row] = &[
     row("sample.link.up", STATE, U::YesNo, B::None, LINK_FALSE, CLASSIFY, &LINK),
     row("sample.link.carrier", STATE, U::YesNo, B::None, LINK_FALSE, CLASSIFY, &LINK),
     row("sample.link.ipv4", STATE, U::Address, B::None, LINK_ADDRESS, CLASSIFY, &LINK),
-    row("sample.link.prefix_len", STATE, U::PrefixBits, B::None, LINK_ADDRESS, F::Code("lw-core: classify/shared_answer.rs"), &LINK),
+    row("sample.link.prefix_len", STATE, U::PrefixBits, B::None, LINK_PREFIX, F::Code("lw-core: classify/shared_answer.rs"), &LINK),
     row("sample.link.gateway", STATE, U::Address, B::None, LINK_ADDRESS, CLASSIFY, &LINK),
-    row("sample.link.rx_bytes", K::Counter(Since::HostStart), U::Bytes, B::None, LINK_FALSE, NONE, &LINK),
-    row("sample.link.tx_bytes", K::Counter(Since::HostStart), U::Bytes, B::None, LINK_FALSE, NONE, &LINK),
+    row("sample.link.rx_bytes", IFACE_TOTAL, U::Bytes, B::None, LINK_FALSE, NONE, &LINK),
+    row("sample.link.tx_bytes", IFACE_TOTAL, U::Bytes, B::None, LINK_FALSE, NONE, &LINK),
     row("sample.link.ipv6", STATE, U::Address, B::None, LINK_IPV6, NONE, &LINK),
     row("sample.link.gateway6", STATE, U::Address, B::None, LINK_IPV6, NONE, &LINK),
     row("sample.link.ipv6_dad_failed", STATE, U::YesNo, B::None, &[N::NoGroup, N::AbsentFalse, N::SignalSet], NONE, &LINK),
@@ -166,10 +170,10 @@ pub(super) const ROWS: &[Row] = &[
     row("sample.isp.refused.code", K::Probe, U::Number, B::None, &[N::NoGroup], NONE, &ECHO),
     // The internet targets.
     row("sample.net", K::Group, U::None, B::None, NEVER, CLASSIFY, &ECHO),
-    row("sample.net.ok", K::Probe, U::Count, B::Field("sample.net.of"), NEVER, CLASSIFY, &ECHO),
+    row("sample.net.ok", K::Probe, U::Count, B::Field("sample.net.of"), SENT, CLASSIFY, &ECHO),
     row("sample.net.of", K::Probe, U::Count, B::None, SENT, CLASSIFY, &ECHO),
-    row("sample.net.rtt_ms", K::Probe, U::Milliseconds, B::None, NO_ANSWER, F::Code("lw-core: classify/loss_window.rs"), &ECHO),
-    row("sample.net.host_ms", K::Probe, U::Milliseconds, B::Field("sample.net.rtt_ms"), HOST_PART, NONE, &ECHO),
+    row("sample.net.rtt_ms", K::Probe, U::Milliseconds, B::None, &[N::NothingThere], F::Code("lw-core: classify/loss_window.rs"), &ECHO),
+    row("sample.net.host_ms", K::Probe, U::Milliseconds, B::Field("sample.net.rtt_ms"), &[N::Absent, N::SignalSet], NONE, &ECHO),
     row("sample.tcp", K::Group, U::None, B::None, NO_TCP, CLASSIFY, &TCP),
     row("sample.tcp.ok", K::Probe, U::Count, B::Field("sample.tcp.of"), IN_PROBE, CLASSIFY, &TCP),
     row("sample.tcp.of", K::Probe, U::Count, B::None, IN_PROBE, CLASSIFY, &TCP),

@@ -11,7 +11,8 @@ const LOAD: Source = Source {
     platforms: Platforms::Linux,
     time: TimeOf::Read,
 };
-const CHANGE: Kind = K::Counter(Since::ReadBefore);
+/// A share of the time since the survey before.
+const SHARE: Kind = K::Level(Hold::PeriodBefore);
 const OVER: Base = B::Field("channel_load.interval_ms");
 const BUSY: FirstReader = F::Code("lw-core: analyze/busy.rs, record_load");
 const INGEST: FirstReader = F::Code("lw-core: analyze/ingest.rs");
@@ -22,10 +23,10 @@ pub(super) const ROWS: &[Row] = &[
     row("channel_load.iface", K::Key, U::Name, B::None, &[N::Never], INGEST, &LOAD),
     row("channel_load.freq_mhz", K::Level(Hold::NextRead), U::Mhz, B::None, &[N::Never], BUSY, &LOAD),
     row("channel_load.noise_dbm", K::Level(Hold::NextRead), U::Dbm, B::None, &[N::Absent], F::CollectedOnly, &LOAD),
-    row("channel_load.interval_ms", CHANGE, U::Milliseconds, B::None, &[N::Never], BUSY, &LOAD),
-    row("channel_load.busy_pct", CHANGE, U::Percent, OVER, &[N::Never], BUSY, &LOAD),
-    row("channel_load.rx_pct", CHANGE, U::Percent, OVER, &[N::Absent, N::OldValue("0, up to 1.1.1")], INGEST, &LOAD),
-    row("channel_load.tx_pct", CHANGE, U::Percent, OVER, &[N::Absent, N::OldValue("0, up to 1.1.1")], F::CollectedOnly, &LOAD),
-    row("channel_load.ext_busy_pct", CHANGE, U::Percent, OVER, &[N::Absent, N::NoComparison], F::CollectedOnly, &LOAD),
-    row("channel_load.bss_rx_pct", CHANGE, U::Percent, OVER, &[N::Absent, N::NoComparison], F::CollectedOnly, &LOAD),
+    row("channel_load.interval_ms", K::Counter(Since::ReadBefore), U::Milliseconds, B::None, &[N::Never], BUSY, &LOAD),
+    row("channel_load.busy_pct", SHARE, U::Percent, OVER, &[N::Never], BUSY, &LOAD),
+    row("channel_load.rx_pct", SHARE, U::Percent, OVER, &[N::Absent, N::OldValue("0, up to 1.1.1")], INGEST, &LOAD),
+    row("channel_load.tx_pct", SHARE, U::Percent, OVER, &[N::Absent, N::OldValue("0, up to 1.1.1")], F::CollectedOnly, &LOAD),
+    row("channel_load.ext_busy_pct", SHARE, U::Percent, OVER, &[N::Absent, N::NoComparison], F::CollectedOnly, &LOAD),
+    row("channel_load.bss_rx_pct", SHARE, U::Percent, OVER, &[N::Absent, N::NoComparison], F::CollectedOnly, &LOAD),
 ];

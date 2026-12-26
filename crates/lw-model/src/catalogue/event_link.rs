@@ -30,6 +30,7 @@ const UEVENT: Source = Source { scope: Scope::Host, reader: "lw-sense: sentinels
 const MANAGER: Source = Source { reader: "lw-run: managers_task.rs", ..MLME };
 const JOURNAL: Source =
     Source { scope: Scope::Host, reader: "lw-sense: journal/facts.rs", time: TimeOf::ReadEventIn("event.log_fact.at"), ..MLME };
+/// `lease.start` has the time of a new lease only. For `not_seen` and for another change the line time is all there is.
 const LEASE: Source = Source {
     period: Period::ChangeLook(10),
     reader: "lw-sense: lease/watch.rs",
@@ -39,7 +40,8 @@ const LEASE: Source = Source {
 
 /// A state that holds until the next event of the kind.
 const HOLDS: Kind = K::Level(Hold::NextChange);
-const SINCE_BOOT: Kind = K::Counter(Since::HostStart);
+/// The kernel counts from the time when it made the interface.
+const IFACE_TOTAL: Kind = K::Counter(Since::InterfaceStart);
 /// Messages that one gap left out.
 const LOST: Kind = K::Counter(Since::ThisTask);
 
@@ -50,6 +52,8 @@ const FALSE: &[NotRead] = &[N::AbsentFalse];
 const LINK_FALSE: &[NotRead] = &[N::ZeroWritten];
 /// No address is an answer; a failed read of the address looks the same.
 const LINK_ADDRESS: &[NotRead] = &[N::NothingThere, N::Absent];
+/// As `LINK_ADDRESS`. An address without a netmask gives 32.
+const LINK_PREFIX: &[NotRead] = &[N::NothingThere, N::Absent, N::Placeholder("32")];
 /// As `LINK_ADDRESS`. A platform can lack the IPv6 part.
 const LINK_IPV6: &[NotRead] = &[N::NothingThere, N::Absent, N::SignalSet];
 const LINK_DAD: &[NotRead] = &[N::AbsentFalse, N::SignalSet];
@@ -89,10 +93,10 @@ pub(super) const LINK_ROWS: &[Row] = &[
     row("event.link_change.from.up", K::Event, U::YesNo, B::None, LINK_FALSE, NONE, &LINK),
     row("event.link_change.from.carrier", K::Event, U::YesNo, B::None, LINK_FALSE, FACTS, &LINK),
     row("event.link_change.from.ipv4", K::Event, U::Address, B::None, LINK_ADDRESS, CONTEXT, &LINK),
-    row("event.link_change.from.prefix_len", K::Event, U::PrefixBits, B::None, LINK_ADDRESS, NONE, &LINK),
+    row("event.link_change.from.prefix_len", K::Event, U::PrefixBits, B::None, LINK_PREFIX, NONE, &LINK),
     row("event.link_change.from.gateway", K::Event, U::Address, B::None, LINK_ADDRESS, NONE, &LINK),
-    row("event.link_change.from.rx_bytes", SINCE_BOOT, U::Bytes, B::None, LINK_FALSE, NONE, &LINK),
-    row("event.link_change.from.tx_bytes", SINCE_BOOT, U::Bytes, B::None, LINK_FALSE, NONE, &LINK),
+    row("event.link_change.from.rx_bytes", IFACE_TOTAL, U::Bytes, B::None, LINK_FALSE, NONE, &LINK),
+    row("event.link_change.from.tx_bytes", IFACE_TOTAL, U::Bytes, B::None, LINK_FALSE, NONE, &LINK),
     row("event.link_change.from.ipv6", K::Event, U::Address, B::None, LINK_IPV6, NONE, &LINK),
     row("event.link_change.from.gateway6", K::Event, U::Address, B::None, LINK_IPV6, NONE, &LINK),
     row("event.link_change.from.ipv6_dad_failed", K::Event, U::YesNo, B::None, LINK_DAD, NONE, &LINK),
@@ -101,10 +105,10 @@ pub(super) const LINK_ROWS: &[Row] = &[
     row("event.link_change.to.up", HOLDS, U::YesNo, B::None, LINK_FALSE, NONE, &LINK),
     row("event.link_change.to.carrier", HOLDS, U::YesNo, B::None, LINK_FALSE, FACTS, &LINK),
     row("event.link_change.to.ipv4", HOLDS, U::Address, B::None, LINK_ADDRESS, CONTEXT, &LINK),
-    row("event.link_change.to.prefix_len", HOLDS, U::PrefixBits, B::None, LINK_ADDRESS, NONE, &LINK),
+    row("event.link_change.to.prefix_len", HOLDS, U::PrefixBits, B::None, LINK_PREFIX, NONE, &LINK),
     row("event.link_change.to.gateway", HOLDS, U::Address, B::None, LINK_ADDRESS, NONE, &LINK),
-    row("event.link_change.to.rx_bytes", SINCE_BOOT, U::Bytes, B::None, LINK_FALSE, NONE, &LINK),
-    row("event.link_change.to.tx_bytes", SINCE_BOOT, U::Bytes, B::None, LINK_FALSE, NONE, &LINK),
+    row("event.link_change.to.rx_bytes", IFACE_TOTAL, U::Bytes, B::None, LINK_FALSE, NONE, &LINK),
+    row("event.link_change.to.tx_bytes", IFACE_TOTAL, U::Bytes, B::None, LINK_FALSE, NONE, &LINK),
     row("event.link_change.to.ipv6", HOLDS, U::Address, B::None, LINK_IPV6, NONE, &LINK),
     row("event.link_change.to.gateway6", HOLDS, U::Address, B::None, LINK_IPV6, NONE, &LINK),
     row("event.link_change.to.ipv6_dad_failed", HOLDS, U::YesNo, B::None, LINK_DAD, NONE, &LINK),
@@ -119,7 +123,7 @@ pub(super) const LINK_ROWS: &[Row] = &[
     row("event.dhcp_lease.lease.dns[].role", HOLDS, U::Word, B::None, NEVER, NONE, &LEASE),
     row("event.dhcp_lease.lease.dns[].addr", HOLDS, U::Address, B::None, PUBLIC_ONLY, NONE, &LEASE),
     // The time that the file states, else the time of its last write.
-    row("event.dhcp_lease.lease.start", K::Event, U::Time, B::None, IN_LEASE, NONE, &LEASE),
+    row("event.dhcp_lease.lease.start", K::Event, U::Time, B::None, &[N::NoGroup], NONE, &LEASE),
     // Seconds from `start`.
     row("event.dhcp_lease.lease.lease_s", HOLDS, U::Seconds, B::None, IN_LEASE, NONE, &LEASE),
     row("event.dhcp_lease.lease.renew_s", HOLDS, U::Seconds, B::None, IN_LEASE, NONE, &LEASE),
@@ -142,7 +146,8 @@ pub(super) const WIFI_ROWS: &[Row] = &[
     row("event.roam.not_before", K::Event, U::Time, B::None, &[N::NothingThere], SPAN, &ROAM),
     row("event.reconnect", K::Event, U::None, B::None, NO_CHANGE, INGEST, &RECONNECT),
     row("event.reconnect.iface", K::Key, U::Name, B::None, NEVER, INGEST, &RECONNECT),
-    row("event.reconnect.bssid", K::Event, U::Address, B::None, ABSENT, NONE, &RECONNECT),
+    // Without the address nobody can say "the same AP": no event.
+    row("event.reconnect.bssid", K::Event, U::Address, B::None, NEVER, NONE, &RECONNECT),
     row("event.reconnect.not_before", K::Event, U::Time, B::None, &[N::NothingThere], SPAN, &RECONNECT),
     row("event.channel_change", K::Event, U::None, B::None, NO_CHANNEL_CHANGE, FACTS, &CHANNEL),
     row("event.channel_change.iface", K::Key, U::Name, B::None, NEVER, FACTS, &CHANNEL),

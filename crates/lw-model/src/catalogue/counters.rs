@@ -40,10 +40,12 @@ const NONE: FirstReader = F::CollectedOnly;
 const COUNT: &[NotRead] = &[N::NotSeenName, N::NoComparison];
 const SEEN: &[NotRead] = &[N::NotSeenName];
 /// The groups of tasks 0683 and 0684.
-const GROUP: &[NotRead] = &[N::Absent, N::ReaderState];
-const GROUP_60: &[NotRead] = &[N::NotDue, N::Absent, N::ReaderState];
+const GROUP: &[NotRead] = &[N::Absent, N::NotSeenName, N::ReaderState];
+const GROUP_60: &[NotRead] = &[N::NotDue, N::Absent, N::NotSeenName, N::ReaderState];
 /// A counter of these groups: absent and not in `not_seen` is "it did not change".
 const PACKET: &[NotRead] = &[N::AbsentUnchanged, N::NotSeenName, N::FirstIsZero, N::NoGroup, N::ReaderState];
+/// A percent of `cpu`: 0 is not written, and the first line of a run has no comparison.
+const SHARE: &[NotRead] = &[N::AbsentZero, N::NotSeenName, N::FirstIsZero, N::NoGroup, N::ReaderState];
 /// A level of these groups: it is in each group, 0 also.
 const STATE: &[NotRead] = &[N::NotSeenName, N::NoGroup, N::ReaderState];
 /// As `STATE`, for a value whose source has no `reader_state`.
@@ -53,14 +55,14 @@ const WATCHDOG_WHY: &[NotRead] = &[N::CauseIn("counters.links[].tx_watchdog.why"
 
 pub(super) const ROWS: &[Row] = &[
     row("counters", K::Group, U::None, B::None, &[N::NoLine], NONE, &LINE),
-    row("counters.secs", CHANGE, U::Seconds, B::None, &[N::NoComparison], NONE, &LINE),
+    row("counters.secs", CHANGE, U::Seconds, B::None, &[N::NoComparison, N::NotSeenName], NONE, &LINE),
     // Absent: each source gave a value.
     row("counters.not_seen", K::List, U::Name, B::None, &[N::NothingThere], NONE, &LINE),
     row("counters.virtual_machine", LEVEL, U::YesNo, B::None, &[N::NotDue, N::NotSeenName, N::ReaderState], NONE, &ONCE),
     row("counters.echo_wrong_token", CHANGE, U::Count, B::NotStored("all echo probes of linkwatch"), &[N::AbsentZero], NONE, &ECHO),
     row("counters.echo_late_unwatched", CHANGE, U::Count, B::NotKnown, &[N::AbsentZero], NONE, &ECHO),
     // The links.
-    row("counters.links", K::List, U::None, B::None, &[N::EmptyList], NONE, &LINK),
+    row("counters.links", K::List, U::None, B::None, &[N::EmptyList, N::NotSeenName], NONE, &LINK),
     row("counters.links[].iface", K::Key, U::Name, B::None, &[N::Never], NONE, &LINK),
     row("counters.links[].carrier_changes", CHANGE, U::Count, SECS, COUNT, NONE, &LINK),
     row("counters.links[].rx_errors", CHANGE, U::Count, SECS, COUNT, NONE, &LINK),
@@ -107,7 +109,7 @@ pub(super) const ROWS: &[Row] = &[
     ),
     row(
         "counters.links[].interrupts.busiest_pct",
-        CHANGE,
+        BEFORE,
         U::Percent,
         B::Field("counters.links[].interrupts.count"),
         &[N::NothingThere, N::Absent, N::NoGroup],
@@ -124,7 +126,8 @@ pub(super) const ROWS: &[Row] = &[
     row("counters.links[].tx_watchdog.why", BEFORE, U::Word, B::None, &[N::NothingThere, N::NoGroup], NONE, &WATCHDOG),
     row("counters.links[].tx_watchdog.meaning", LEVEL, U::Word, B::None, &[N::NoGroup], NONE, &WATCHDOG),
     // The host.
-    row("counters.host", K::Group, U::None, B::None, &[N::Never], NONE, &LINE),
+    // Always there. It is empty in the line of a read that did not come in time.
+    row("counters.host", K::Group, U::None, B::None, &[N::NotSeenName], NONE, &LINE),
     row("counters.host.tcp_retrans", CHANGE, U::Count, B::Field("counters.packets.tcp_out_segs"), COUNT, NONE, &LINE),
     row("counters.host.icmp_in_errors", CHANGE, U::Count, SECS, COUNT, NONE, &LINE),
     row("counters.host.udp_rcvbuf_errors", CHANGE, U::Count, SECS, COUNT, NONE, &LINE),
@@ -147,13 +150,14 @@ pub(super) const ROWS: &[Row] = &[
     row("counters.host.io_full_stall_us", CHANGE, U::Microseconds, SECS, COUNT, NONE, &LINE),
     row("counters.host.memory_full_stall_us", CHANGE, U::Microseconds, SECS, COUNT, NONE, &LINE),
     row("counters.host.rfkill", K::List, U::None, B::None, &[N::NotSeenName, N::NothingThere], NONE, &SENTINEL),
-    row("counters.host.rfkill[].kind", K::Key, U::Word, B::None, &[N::Never], NONE, &SENTINEL),
+    row("counters.host.rfkill[].kind", K::Key, U::Word, B::None, &[N::Placeholder("")], NONE, &SENTINEL),
     row("counters.host.rfkill[].soft", LEVEL, U::YesNo, B::None, SEEN, NONE, &SENTINEL),
     row("counters.host.rfkill[].hard", LEVEL, U::YesNo, B::None, SEEN, NONE, &SENTINEL),
     row("counters.host.power_supplies", K::List, U::None, B::None, &[N::NotSeenName, N::NothingThere], NONE, &SENTINEL),
     row("counters.host.power_supplies[].kind", K::Key, U::Word, B::None, &[N::Never], NONE, &SENTINEL),
-    row("counters.host.power_supplies[].online", LEVEL, U::YesNo, B::None, &[N::NothingThere], NONE, &SENTINEL),
-    row("counters.host.power_supplies[].status", LEVEL, U::Word, B::None, &[N::NothingThere], NONE, &SENTINEL),
+    // Another kind has none; a failed read looks the same, and `not_seen` does not name it.
+    row("counters.host.power_supplies[].online", LEVEL, U::YesNo, B::None, &[N::NothingThere, N::Absent], NONE, &SENTINEL),
+    row("counters.host.power_supplies[].status", LEVEL, U::Word, B::None, &[N::NothingThere, N::Absent], NONE, &SENTINEL),
     row("counters.host.cpu_khz", LEVEL, U::Khz, B::Field("counters.host.cpu_max_khz"), SEEN, NONE, &SENTINEL),
     row("counters.host.cpu_max_khz", LEVEL, U::Khz, B::None, SEEN, NONE, &SENTINEL),
     // Of the CPU that had the most.
@@ -169,18 +173,18 @@ pub(super) const ROWS: &[Row] = &[
     row("counters.host.trace_dropped", CHANGE, U::Count, B::NotKnown, &[N::AbsentZero], NONE, &TRACE),
     // The CPUs.
     row("counters.cpu", K::Group, U::None, B::None, GROUP, NONE, &CPU),
-    row("counters.cpu.cpu_busiest_pct", CHANGE, U::Percent, B::NotStored("the time of the busiest CPU"), PACKET, NONE, &CPU),
-    row("counters.cpu.cpu_irq_pct", CHANGE, U::Percent, B::NotStored("the time of all CPUs"), PACKET, NONE, &CPU),
-    row("counters.cpu.cpu_softirq_pct", CHANGE, U::Percent, B::NotStored("the time of all CPUs"), PACKET, NONE, &CPU),
-    row("counters.cpu.cpu_iowait_pct", CHANGE, U::Percent, B::NotStored("the time of all CPUs"), PACKET, NONE, &CPU),
-    row("counters.cpu.cpu_steal_pct", CHANGE, U::Percent, B::NotStored("the time of all CPUs"), PACKET, NONE, &CPU),
+    row("counters.cpu.cpu_busiest_pct", BEFORE, U::Percent, B::NotStored("the time of the busiest CPU"), SHARE, NONE, &CPU),
+    row("counters.cpu.cpu_irq_pct", BEFORE, U::Percent, B::NotStored("the time of all CPUs"), SHARE, NONE, &CPU),
+    row("counters.cpu.cpu_softirq_pct", BEFORE, U::Percent, B::NotStored("the time of all CPUs"), SHARE, NONE, &CPU),
+    row("counters.cpu.cpu_iowait_pct", BEFORE, U::Percent, B::NotStored("the time of all CPUs"), SHARE, NONE, &CPU),
+    row("counters.cpu.cpu_steal_pct", BEFORE, U::Percent, B::NotStored("the time of all CPUs"), SHARE, NONE, &CPU),
     row("counters.cpu.procs_running", LEVEL, U::Count, B::None, STATE, NONE, &CPU),
     row("counters.cpu.procs_blocked", LEVEL, U::Count, B::None, STATE, NONE, &CPU),
     row("counters.cpu.net_softirqs", CHANGE, U::Count, SECS, PACKET, NONE, &CPU),
     // Absent: `net_softirqs` is 0 or absent.
     row(
         "counters.cpu.net_softirqs_busiest_pct",
-        CHANGE,
+        BEFORE,
         U::Percent,
         B::Field("counters.cpu.net_softirqs"),
         &[N::NothingThere, N::Absent, N::NoGroup],

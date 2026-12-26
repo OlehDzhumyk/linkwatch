@@ -8,7 +8,8 @@
 //! - It has the full path of one field. No row covers a prefix or a pattern: a new field has no row until a person
 //!   writes one, and the test names the field.
 //! - Unit, base, scope, period and "not read" come from the doc comment or the code of the field, never from its name.
-//!   When they do not say it, the row says `NotKnown`.
+//!   When they do not say it, the row says `NotKnown`. A type without that value has no such row today: add it then.
+//! - The code that writes the value decides, not its comment: read each place that writes the record.
 //! - An older version did not write the later fields. That is true for each row, so no row says it. [`NotRead::OldValue`]
 //!   is for an older version that wrote a value which this version does not write.
 //!
@@ -132,9 +133,8 @@ pub enum Kind {
 pub enum Since {
     /// A total since the Wi-Fi association. A new association starts it again.
     Association,
-    /// A total since the start of the host.
-    HostStart,
-    /// A total since the driver made the interface. A reset of the driver can start it again.
+    /// A total since the kernel made the interface. A USB adapter that is plugged in again, or a reset of the driver, starts
+    /// it again.
     InterfaceStart,
     /// The change since the read before: the subtraction is done.
     ReadBefore,
@@ -153,11 +153,10 @@ pub enum Hold {
     NextRead,
     /// Until the next line with the field: it is written only when it changed.
     NextChange,
-    /// For the run of the process.
+    /// For the run: it is written one time, and no later line corrects it.
     Run,
     /// It describes the time from the read before to this one, not the time after.
     PeriodBefore,
-    NotKnown,
 }
 
 /// The unit of the stored number or text.
@@ -212,8 +211,6 @@ pub enum Unit {
     PrefixBits,
     /// Programs that run or wait, as the kernel averages them.
     LoadAverage,
-    /// The code does not say it.
-    NotKnown,
 }
 
 /// The counter that makes the value a share.
@@ -258,7 +255,7 @@ pub enum Scope {
 /// When the value is read or written.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Period {
-    /// The value of this config key, as `intervals.wifi_s`.
+    /// The value of this config key, as `intervals.wifi_s`. The evidence level `deep` can make it shorter.
     Config(&'static str),
     /// A fixed number of seconds.
     Seconds(u32),
@@ -294,7 +291,8 @@ pub enum NotRead {
     NoGroup,
     /// The field or the group is absent because this line comes from a round that does not read it.
     NotDue,
-    /// The field is absent and `counters.not_seen` has its name or the name of its source.
+    /// The field is absent, or the group is empty, and `counters.not_seen` has its name, the name of its source, or
+    /// `read_timeout`: no source of the line was read.
     NotSeenName,
     /// The field is absent and another field of the same line has the cause. The text is the path of that field.
     CauseIn(&'static str),
@@ -312,6 +310,9 @@ pub enum NotRead {
     AbsentZero,
     /// 0 or `false` is written for a read that failed or was not possible, so a real 0 or `false` looks the same.
     ZeroWritten,
+    /// A fixed word or number is written for a value that was not read. The text is that word or number; an empty text is
+    /// an empty word.
+    Placeholder(&'static str),
     /// An empty list or map is not written, or an empty one is written also for a failed read: "none" and "not read" look
     /// the same.
     EmptyList,
@@ -324,17 +325,14 @@ pub enum NotRead {
     LostMark,
     /// An older version wrote a value for "not known". The text says which.
     OldValue(&'static str),
-    /// The code does not say what an absent value means.
-    NotKnown,
 }
 
 /// The platforms that have a reader for the value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Platforms {
-    /// linkwatch itself makes the value.
+    /// linkwatch itself makes the value, or its reader works on each platform.
     All,
     Linux,
-    NotKnown,
 }
 
 /// What the time of the line (`line.ts`) is for this value.
@@ -342,7 +340,8 @@ pub enum Platforms {
 pub enum TimeOf {
     /// The time when it happened.
     Event,
-    /// The time when it was read or noticed. It can be older by one period.
+    /// The time when it was read or noticed. What happened can be older by one period, or by the ticks that linkwatch waits
+    /// until a change is sure.
     Read,
     /// The time when it was noticed. The text is the field with the time of the event, or with the earliest time of it.
     ReadEventIn(&'static str),
@@ -353,7 +352,9 @@ pub enum TimeOf {
     NotKnown,
 }
 
-/// The first analysis code that reads the value. The web, the bundle, a redaction or another display is no reader.
+/// The first analysis code that reads the stored value. The web, the bundle, a redaction or another display is no reader.
+/// Code that takes the live value in the run, before or beside the store, is no reader too: `lw-security` does so with
+/// each scan.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum FirstReader {
     /// `crate: file`.

@@ -16,8 +16,10 @@ const STOP: Source = Source { period: Period::OnEvent, ..RUN };
 const GAP: Source = Source { reader: "lw-store: restart_clock.rs, gap_s", ..RUN };
 const BOOT: Source = Source { reader: "lw-store: recover.rs, latest_heartbeat", ..RUN };
 const READY: Source = Source { period: Period::Rule("at the start of a run, and after each later start check"), ..RUN };
-const STATE: Source = Source { scope: Scope::Path, period: Period::OnEvent, reader: "lw-run: tick/paths.rs", ..RUN };
-const VERDICT: Source = Source { scope: Scope::Host, period: Period::OnEvent, reader: "lw-run: tick.rs, emit_verdict_change", ..RUN };
+/// A new state or verdict must hold for some ticks (the debounce of the config) before the event is written.
+const STATE: Source = Source { scope: Scope::Path, period: Period::OnEvent, reader: "lw-run: tick/paths.rs", time: TimeOf::Read, ..RUN };
+const VERDICT: Source =
+    Source { scope: Scope::Host, period: Period::OnEvent, reader: "lw-run: tick.rs, emit_verdict_change", time: TimeOf::Read, ..RUN };
 /// The next tick finds the sleep or the step.
 const CLOCK: Source =
     Source { scope: Scope::Host, period: Period::OnEvent, reader: "lw-run: tick/timing.rs, start", time: TimeOf::Read, ..RUN };
@@ -33,16 +35,23 @@ const NOTE: Source = Source {
     time: TimeOf::Read,
     ..RUN
 };
+/// Many readers write one, each with its own period; `alert` names the kind. The line time is when linkwatch noticed it:
+/// at once for a message of the kernel, up to one period later for the others.
 const ALERT: Source = Source {
     scope: Scope::Host,
-    period: Period::Config("intervals.host_s"),
-    reader: "lw-sense: host.rs, evaluate; link.rs; sentinels/listener.rs",
+    period: Period::Rule(
+        "by the kind: each intervals.host_s (CPU, memory, heat, power, VPN), each tick (a new interface index), each round of the \
+         Wi-Fi poll (a restart of the driver), when the kernel sends a message, and with a journal entry",
+    ),
+    reader: "lw-sense: host.rs, host/edges.rs, link.rs, reset_watch.rs, sentinels/listener.rs, journal/facts.rs",
     platforms: Platforms::Linux,
     time: TimeOf::Read,
 };
 const PASS: Source = Source {
     scope: Scope::Host,
-    period: Period::Rule("at the start of a run, then each 3600 s, and when the free space is low"),
+    period: Period::Rule(
+        "at the start of a run, then each 3600 s, when the free space is low, and after a pass by age; only for a deletion or a change",
+    ),
     reader: "lw-store: retention/mod.rs",
     ..RUN
 };
@@ -94,9 +103,9 @@ pub(super) const RUN_ROWS: &[Row] = &[
     row("event.start.version", K::Event, U::Name, B::None, NEVER, NONE, &RUN),
     // Absent: a new session, or the true time is not known.
     row("event.start.gap_s", K::Event, U::Seconds, B::None, &[N::NothingThere, N::Absent], LIMITS, &GAP),
-    row("event.start.boot_id", K::Event, U::Name, B::None, NEVER, NONE, &RUN),
-    // Absent: no heartbeat file of a run before, or it was not readable.
-    row("event.start.prev_boot_id", K::Event, U::Name, B::None, &[N::NothingThere, N::Absent], NONE, &BOOT),
+    row("event.start.boot_id", K::Event, U::Name, B::None, &[N::Placeholder("unknown")], NONE, &RUN),
+    // Absent: no heartbeat file of a run before, or it was not readable. The placeholder is the one of that run.
+    row("event.start.prev_boot_id", K::Event, U::Name, B::None, &[N::NothingThere, N::Absent, N::Placeholder("unknown")], NONE, &BOOT),
     // Absent: the run goes on, or it crashed.
     row("event.stop", K::Event, U::None, B::None, NO_EVENT, F::Code("lw-session: acc.rs, take"), &STOP),
     row("event.stop.reason", K::Event, U::Word, B::None, NEVER, F::Code("lw-session: acc.rs, take"), &STOP),
@@ -157,7 +166,8 @@ pub(super) const STORE_ROWS: &[Row] = &[
     // Absent: the clock is not ahead of the data.
     row("event.retention.ahead_days", K::Event, U::Days, B::None, NOT_HERE, AGE_WAITS, &PASS),
     row("event.retention.ahead_at", K::Event, U::Time, B::None, NOT_HERE, AGE_WAITS, &PASS),
-    row("event.retention.age_backlog_days", HOLDS, U::Count, B::None, NEVER, AGE_WAITS, &PASS),
+    // A change of this number alone writes no event.
+    row("event.retention.age_backlog_days", K::Event, U::Count, B::None, NEVER, AGE_WAITS, &PASS),
     // Absent: the data folder is not above its limit.
     row("event.retention.over_budget_bytes", HOLDS, U::Bytes, B::None, NOT_HERE, F::Code("lw-session: kept.rs, over_budget"), &PASS),
     row("event.retention.deleted", K::List, U::None, B::None, &[N::EmptyList], KEPT, &PASS),

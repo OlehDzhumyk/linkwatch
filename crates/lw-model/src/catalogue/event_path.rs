@@ -19,9 +19,11 @@ const LEARNED: Source = Source {
     reader: "lw-run: background.rs; wifi_tasks.rs",
     ..NETWORK
 };
+/// Only the DNS check has a reader on each platform.
 const SECURITY: Source = Source {
     period: Period::Rule("each 5 s for the gateway and the DHCP server, with each DNS probe and with each own scan"),
     reader: "lw-security: lib.rs",
+    platforms: Platforms::All,
     ..NETWORK
 };
 /// UPnP: linkwatch asks the router itself.
@@ -32,9 +34,22 @@ const ROUTER: Source = Source {
     platforms: Platforms::All,
     time: TimeOf::Read,
 };
-/// STUN each 300 s for each path, and the router each 3600 s.
-const PUBLIC: Source =
-    Source { scope: Scope::Path, period: Period::ChangeLook(300), reader: "lw-run: public_addr_task.rs; observer.rs", ..ROUTER };
+/// The router gives this number only in the answer to a search.
+const SEARCH: Source = Source {
+    period: Period::Rule("at the first poll of a run, and again after 3 failed polls in sequence"),
+    reader: "lw-router: lib.rs, poll",
+    ..ROUTER
+};
+/// Two sources; `source` names the one of the event. Each writes only a new or a changed address.
+const PUBLIC: Source = Source {
+    scope: Scope::Path,
+    period: Period::Rule(
+        "stun: each 300 s for each path, a change is asked for a second time at once; upnp: after each poll of the router \
+         (router.interval_s), a change needs two equal answers in sequence",
+    ),
+    reader: "lw-run: public_addr_task.rs; observer.rs",
+    ..ROUTER
+};
 /// The level `deep` only. The line is written at the end of the trace.
 const TRACE: Source = Source {
     scope: Scope::Path,
@@ -62,6 +77,8 @@ const TTL: Source = Source {
 
 /// A state that holds until the next event of the kind.
 const HOLDS: Kind = K::Level(Hold::NextChange);
+/// The first value that the session learned. A later change does not write it again.
+const FIRST: Kind = K::Level(Hold::Run);
 const THIS_TASK: Kind = K::Counter(Since::ThisTask);
 const LEFT_OUT: Kind = K::Counter(Since::Other("the event late_reply or reply_ttl of the path before"));
 
@@ -90,23 +107,23 @@ pub(super) const NETWORK_ROWS: &[Row] = &[
     row("event.network_change.step", K::Event, U::Word, B::None, NEVER, NONE, &NETWORK),
     row("event.network_info", K::Event, U::None, B::None, NO_EVENT, FINGERPRINT, &LEARNED),
     row("event.network_info.fingerprint", K::Group, U::None, B::None, NEVER, FINGERPRINT, &LEARNED),
-    row("event.network_info.fingerprint.gateway_ip", HOLDS, U::Address, B::None, ABSENT, FINGERPRINT, &LEARNED),
-    row("event.network_info.fingerprint.gateway_mac", HOLDS, U::Address, B::None, ABSENT, FINGERPRINT, &LEARNED),
-    row("event.network_info.fingerprint.subnet", HOLDS, U::Address, B::None, ABSENT, FINGERPRINT, &LEARNED),
+    row("event.network_info.fingerprint.gateway_ip", FIRST, U::Address, B::None, ABSENT, FINGERPRINT, &LEARNED),
+    row("event.network_info.fingerprint.gateway_mac", FIRST, U::Address, B::None, ABSENT, FINGERPRINT, &LEARNED),
+    row("event.network_info.fingerprint.subnet", FIRST, U::Address, B::None, ABSENT, FINGERPRINT, &LEARNED),
     row("event.network_info.fingerprint.bssids", K::List, U::Address, B::None, &[N::EmptyList], FINGERPRINT, &LEARNED),
     row("event.network_info.fingerprint.isp_hop", HOLDS, U::Address, B::None, ABSENT, FINGERPRINT, &LEARNED),
     row("event.security", K::Event, U::None, B::None, NO_EVENT, NOTICES, &SECURITY),
     row("event.security.detector", K::Event, U::Word, B::None, NEVER, NOTICES, &SECURITY),
     row("event.security.severity", K::Event, U::Word, B::None, NEVER, NOTICES, &SECURITY),
-    row("event.security.iface", K::Key, U::Name, B::None, NOT_HERE, NOTICES, &SECURITY),
+    row("event.security.iface", K::Key, U::Name, B::None, NEVER, NOTICES, &SECURITY),
     row("event.security.detail", K::Event, U::Text, B::None, NEVER, NOTICES, &SECURITY),
     row("event.public_addr", K::Event, U::None, B::None, NO_ASK, WAN_KEYS, &PUBLIC),
     // Empty with the source `upnp`: no path of the run has the router as its gateway now.
-    row("event.public_addr.iface", K::Key, U::Name, B::None, NEVER, WAN_KEYS, &PUBLIC),
+    row("event.public_addr.iface", K::Key, U::Name, B::None, &[N::Placeholder("")], WAN_KEYS, &PUBLIC),
     row("event.public_addr.source", K::Key, U::Word, B::None, NEVER, NONE, &PUBLIC),
     // The salt is one for the session: compare inside one session only.
     row("event.public_addr.hash", HOLDS, U::Hash, B::None, NEVER, WAN_KEYS, &PUBLIC),
-    row("event.public_addr.class", HOLDS, U::Word, B::None, NEVER, WAN_KEYS, &PUBLIC),
+    row("event.public_addr.class", HOLDS, U::Word, B::None, &[N::Placeholder("unknown")], WAN_KEYS, &PUBLIC),
 ];
 
 pub(super) const ROUTER_ROWS: &[Row] = &[
@@ -153,7 +170,7 @@ pub(super) const ROUTER_ROWS: &[Row] = &[
         B::None,
         &[N::CauseIn("event.router_facts.no_value.restart_number")],
         NONE,
-        &ROUTER,
+        &SEARCH,
     ),
     // Not written: each value is in the event.
     row("event.router_facts.no_value", K::Group, U::None, B::None, NOT_HERE, NONE, &ROUTER),
@@ -181,7 +198,8 @@ pub(super) const PROBE_ROWS: &[Row] = &[
     row("event.path_trace.duration_ms", K::Probe, U::Milliseconds, B::None, NEVER, NONE, &TRACE),
     // Absent: no socket error.
     row("event.path_trace.error", K::Probe, U::Word, B::None, NOT_HERE, NONE, &TRACE),
-    row("event.path_trace.hops", K::List, U::None, B::None, NEVER, NONE, &TRACE),
+    // Empty: a cancel or an error before the first packet.
+    row("event.path_trace.hops", K::List, U::None, B::None, &[N::EmptyList], NONE, &TRACE),
     row("event.path_trace.hops[].ttl", K::Key, U::Number, B::None, NEVER, NONE, &TRACE),
     row("event.path_trace.hops[].class", K::Probe, U::Word, B::None, NEVER, NONE, &TRACE),
     // Stored for the classes `isp_hop` and `public` only.

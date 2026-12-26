@@ -19,6 +19,8 @@ const META: Source = Source {
     time: TimeOf::NoLine,
 };
 const FROM_HOST: Source = Source { scope: Scope::Host, platforms: Platforms::Linux, ..META };
+/// The config can give the ISP hop, so each platform can have it.
+const HOP_AT_START: Source = Source { platforms: Platforms::All, ..FROM_HOST };
 /// The network of each path at the start of the session. A later read fills an absent value.
 const TARGET: Source = Source { scope: Scope::Path, platforms: Platforms::Linux, reader: "lw-run: target_watch.rs", ..META };
 /// No code writes it today.
@@ -33,6 +35,8 @@ const ADAPTER: Source = Source {
 };
 
 const NEVER: &[NotRead] = &[N::Never];
+/// The host does not say it, or is no Linux.
+const UNKNOWN: &[NotRead] = &[N::Placeholder("unknown")];
 const ABSENT: &[NotRead] = &[N::Absent];
 /// The person gave none.
 const NOT_GIVEN: &[NotRead] = &[N::NothingThere];
@@ -66,9 +70,9 @@ pub(super) const LINE_ROWS: &[Row] = &[
     // From the start of the session in this process, by the monotonic clock.
     row("heartbeat.uptime_s", K::Heartbeat, U::Seconds, B::None, NEVER, NONE, &BEAT),
     row("heartbeat_file.ts", K::Heartbeat, U::Time, B::None, NEVER, NONE, &BEAT_FILE),
-    row("heartbeat_file.boot_id", K::Heartbeat, U::Name, B::None, NEVER, NONE, &BEAT_FILE),
-    row("heartbeat_file.mono_ns", K::Heartbeat, U::Nanoseconds, B::None, NEVER, NONE, &BEAT_FILE),
-    // CLOCK_BOOTTIME: it counts the sleep.
+    row("heartbeat_file.boot_id", K::Heartbeat, U::Name, B::None, UNKNOWN, NONE, &BEAT_FILE),
+    row("heartbeat_file.mono_ns", K::Heartbeat, U::Nanoseconds, B::None, &[N::ZeroWritten], NONE, &BEAT_FILE),
+    // CLOCK_BOOTTIME of Linux: it counts the sleep. Another platform writes the value of `mono_ns`.
     row("heartbeat_file.boot_ns", K::Heartbeat, U::Nanoseconds, B::None, ABSENT, NONE, &BEAT_FILE),
 ];
 
@@ -76,7 +80,7 @@ pub(super) const META_ROWS: &[Row] = &[
     row("meta.v", K::Meta, U::Number, B::None, NEVER, NONE, &META),
     row("meta.session", K::Meta, U::Name, B::None, NEVER, ACC, &META),
     row("meta.started", K::Meta, U::Time, B::None, NEVER, F::Code("lw-session: window.rs"), &META),
-    row("meta.host", K::Meta, U::Name, B::None, NEVER, COMPARE, &META),
+    row("meta.host", K::Meta, U::Name, B::None, UNKNOWN, COMPARE, &FROM_HOST),
     row("meta.version", K::Meta, U::Name, B::None, NEVER, ACC, &META),
     row("meta.point", K::Meta, U::Name, B::None, NOT_GIVEN, COMPARE, &META),
     // The session list shows it. That is a display.
@@ -85,14 +89,14 @@ pub(super) const META_ROWS: &[Row] = &[
     row("meta.config", K::Meta, U::Json, B::None, NEVER, F::Code("lw-core: analyze/reclassify.rs, classify_cfg"), &META),
     row("meta.host_id", K::Meta, U::Hash, B::None, ABSENT, NONE, &FROM_HOST),
     // The offset at the start of the session.
-    row("meta.tz_offset_s", K::Meta, U::Seconds, B::None, ABSENT, F::Code("lw-core: analyze/tz.rs"), &META),
+    row("meta.tz_offset_s", K::Meta, U::Seconds, B::None, NEVER, F::Code("lw-core: analyze/tz.rs"), &META),
     row("meta.clock_synced", K::Meta, U::YesNo, B::None, ABSENT, ACC, &FROM_HOST),
-    row("meta.network", K::Meta, U::None, B::None, ABSENT, F::Code("lw-session: acc.rs"), &FROM_HOST),
+    row("meta.network", K::Meta, U::None, B::None, ABSENT, F::Code("lw-session: acc.rs"), &HOP_AT_START),
     row("meta.network.gateway_ip", K::Meta, U::Address, B::None, ABSENT, FINGERPRINT, &FROM_HOST),
     row("meta.network.gateway_mac", K::Meta, U::Address, B::None, ABSENT, ROUTER_MAC, &FROM_HOST),
     row("meta.network.subnet", K::Meta, U::Address, B::None, ABSENT, FINGERPRINT, &FROM_HOST),
     row("meta.network.bssids", K::Meta, U::Address, B::None, &[N::EmptyList], FINGERPRINT, &FROM_HOST),
-    row("meta.network.isp_hop", K::Meta, U::Address, B::None, ABSENT, FINGERPRINT, &FROM_HOST),
+    row("meta.network.isp_hop", K::Meta, U::Address, B::None, ABSENT, FINGERPRINT, &HOP_AT_START),
     row("meta.targets", K::Meta, U::None, B::None, &[N::EmptyList], ROUTER_MAC, &TARGET),
     row("meta.targets[].iface", K::Meta, U::Name, B::None, NEVER, SAME_NETWORK, &TARGET),
     row("meta.targets[].role", K::Meta, U::Word, B::None, NEVER, SAME_NETWORK, &TARGET),
