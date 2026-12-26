@@ -3,7 +3,7 @@
 <!-- Read at the start of every session. Rewrite at the end of each wave, then run `ak handoff check`
      in the main checkout. Max 80 lines, 6000 bytes. No history: git, task files, CHANGELOG. -->
 
-Updated: 2026-12-26 by coordinator thread 15 (wave runs: 0855 and 0864)
+Updated: 2026-12-26 by coordinator thread 15 (wave runs: 0864, 0763; 0855 merged)
 
 ## 1. State
 - Last full CI green: 2c99ed7a (2026-12-26), pushed; 0684 and 0856 are in it — last release: v1.1.1
@@ -18,9 +18,9 @@ Updated: 2026-12-26 by coordinator thread 15 (wave runs: 0855 and 0864)
 | Task | Branch | T3 thread | Next action |
 |------|--------|-----------|-------------|
 | 0600 analyzer reads the new signals (paused at 6c438ec1) | `t3/task-0600-1` | "0600" | after the collectors; review r2 has open musts. Plan: `.git/handover/report-0654.md` |
-| 0855 screen files of the web UI | `t3/task-0855` | "0855" | report, then review |
+| 0763 strict support pack by default | `t3/task-0763` | "0763" | report, then review |
 | 0864 signal catalogue | `t3/task-0864` | "0864" | report, then review; next collector: 0862 |
-| Trial of `ak ui` (`docs/ui/`) | `trial/ak-ui-docs` | – | not pushed; keep. Result: `.git/handover/ak-ui-trial-2026-12-25.md`; merge is allowed: 0855 |
+| Trial of `ak ui` (`docs/ui/`) | `trial/ak-ui-docs` | – | Result: `.git/handover/ak-ui-trial-2026-12-25.md`; merged as 0855, the branch can go |
 
 CI hosts: `.git/handover/ci-hosts-lan.conf` (sugarlap first, then fox-lab). Lab does not record since 2026-12-22.
 Before a new recording (owner only): lab out of the CI hosts file, `ci-devices.sh off`, CPU pinning back (`.git/handover/lab-cpu-pinning-*`), then enable the service.
@@ -28,8 +28,8 @@ Before a release read each `.git/handover/private-*.md` (router item: 0852; jour
 
 ## 3. Next (ordered)
 `depends` of a task wins. Conflicts between tasks: `docs/design/feature-map.md` section 3.
-0. 0855 (owner: yes, also for its three lines of `.agent-kit.toml`), then 0857 (before 0755). Concept approved 2026-12-26: `docs/design/analysis-concept.md`. First its preparation: 0864, 0862, 0863, 0861, and the new boxes in 0669, 0688, 0760.
-1. Collectors: 0763 first (before 0670, 0673), 0844, 0643, 0651, 0669, 0670, 0671, 0673, 0674, 0760 (before 0672), 0762 (before 0686), 0847, 0688, 0692 (before 0682), 0686 (split it: heat and power; cable and bus; L5; L6). 0822 with the first collector that changes IPv6.
+0. 0857 (before 0755). Concept approved 2026-12-26: `docs/design/analysis-concept.md`. First its preparation: 0864, 0862, 0863, 0861, and the new boxes in 0669, 0688, 0760.
+1. Collectors: 0844, 0643, 0651, 0669, 0670, 0671, 0673, 0674, 0760 (before 0672), 0762 (before 0686), 0847, 0688, 0692 (before 0682), 0686 (split it: heat and power; cable and bus; L5; L6). 0822 with the first collector that changes IPv6.
    Small: 0699, 0854, 0801, 0831, 0841, 0845, 0850, 0852, 0860, 0859 (before a release), 0858.
    Then one recording of 7 days on lab (0755); the owner names the day.
 2. Analysis: 0865, 0866 (stop point), then 0629; 0784, 0787, 0703, 0769, 0799, 0821, 0823, 0835.
