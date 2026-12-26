@@ -96,6 +96,23 @@ fn an_external_scan_marks_the_tick_and_our_own_scan_is_not_external() {
     assert_eq!((wifi.scan_active, wifi.scan_external), (true, Some(true)));
 }
 
+/// Task 0841: our scan just after the listener opened, in a tick after the 6 s of the scan thread and in the one that began
+/// before the trigger. It is own activity, and nobody knows if another program scans.
+#[test]
+fn our_scan_just_after_an_open_is_own_activity_and_external_is_not_known() {
+    let w = watch();
+    w.opened(ms(10_000));
+    let (wifi, _) = tick(&w, false, ms(11_000), ms(11_900));
+    assert_eq!((wifi.scan_active, wifi.scan_external), (false, None), "no scan was heard");
+    w.own_trigger(WLO, ms(12_500));
+    listen_once(&w, &mut FakeScans(VecDeque::from([Ok(vec![start(WLO_IDX)])])), || ms(12_550)).unwrap();
+    for from in [12_000, 19_000] {
+        let (wifi, eth) = tick(&w, false, ms(from), ms(from + 900));
+        assert_eq!((wifi.scan_active, wifi.scan_external), (true, None), "the tick from {from} ms");
+        assert_eq!((eth.scan_active, eth.scan_external), (false, None));
+    }
+}
+
 #[test]
 fn a_lost_end_event_clears_after_the_cap() {
     let w = watch();

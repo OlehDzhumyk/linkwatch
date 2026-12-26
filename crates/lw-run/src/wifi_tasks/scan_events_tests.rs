@@ -463,6 +463,11 @@ async fn an_external_scan_that_starts_after_an_open_is_known_at_once() {
 }
 
 impl<I> Run<I> {
+    /// Whether the same tick as in `tick` has a scan of ours on `wlx9`.
+    fn ours(&self) -> bool {
+        let to = self.kernel.now();
+        self.ctx.scans.of_tick(to - Duration::from_millis(900), to).ours("wlx9")
+    }
     /// Our scan thread triggers a scan on `wlx9`, and the kernel starts it.
     fn own_scan(&self, ifindex: u32) {
         self.ctx.scans.own_trigger("wlx9", self.kernel.now());
@@ -599,4 +604,51 @@ async fn the_wait_counts_from_the_end_of_the_open() {
     let next = start(&r.ctx, r.kernel.index(), || r.kernel.open().map(|()| r.kernel.clone()), |_| false, || r.kernel.now_ns());
     let mut r = r.with(next.unwrap());
     r.not_known_then_quiet("the first open of a listener");
+}
+
+/// Task 0841 (review 0825 r3 f1), H7, H8: our scan of 9 s in the wait after an open. Each tick of it is a scan of ours, from
+/// the tick that began before the trigger to the one in which it ends. No tick knows about other programs.
+#[tokio::test]
+async fn each_tick_of_our_scan_in_the_wait_is_ours_and_the_rest_is_not_known() {
+    let dir = tempfile::tempdir().unwrap();
+    for case in ["the first open", "a later open"] {
+        let (mut r, _stop) = just_open(&dir.path().join(case), K(3), K(4)).await;
+        if case == "a later open" {
+            // A scan of ours that ended before the open is not one after it.
+            r.receives(WAIT);
+            r.own_scan(4);
+            r.receive(20);
+            r.kernel.send(4, ScanEdge::End);
+            r.receive(20);
+            assert_eq!((r.ours(), r.tick()), (true, [QUIET, OURS]));
+            r.kernel.set(K(8), K(4));
+            r.receive(500);
+            assert_eq!(r.kernel.0.opens.get(), 2);
+        }
+        assert!(!r.ours(), "{case}: before our scan");
+        r.receives(2);
+        r.own_scan(4);
+        r.receive(20);
+        for half_s in 0..18 {
+            assert_eq!((r.ours(), r.tick()), (true, [NOT_KNOWN, NOT_KNOWN]), "{case}: {half_s} half seconds after the start");
+            r.receive(500);
+        }
+        r.kernel.send(4, ScanEdge::End);
+        r.receive(20);
+        assert!(r.ours(), "{case}: the scan ended in this tick");
+        r.receives(2);
+        assert_eq!((r.ours(), r.tick()), (false, [NOT_KNOWN, NOT_KNOWN]), "{case}: after the end");
+    }
+}
+
+/// Task 0841: our scan runs, and the adapter is reloaded. The tick before the look keeps the scan as ours.
+#[tokio::test]
+async fn before_the_look_our_scan_stays_ours() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut r, _stop) = run(dir.path(), K(3), K(4)).await;
+    r.own_scan(4);
+    r.receive(20);
+    assert_eq!((r.ours(), r.tick()), (true, [QUIET, OURS]));
+    r.kernel.reload(K(3), K(9));
+    assert_eq!((r.ours(), r.tick()), (true, [QUIET, NOT_KNOWN]));
 }
