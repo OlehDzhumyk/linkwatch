@@ -12,6 +12,8 @@ branch:
 
 A manual run of `ci.yml` scans the full history. It reports lines of `pack-hashes.txt` in commit c2bbf91e (found by task 0612, runs 51137003583 and 51137009164). One of the two was read: a content hash, not a key. A run that is always red hides a real secret.
 
+Correction, 2026-12-26 (backlog check; it wins over the text of this file): `.gitleaks.toml` already allows the pack hashes of the golden files by path. First find why CI still reports them. A guess, not checked: the older gitleaks of the action ignores `[[allowlists]]`.
+
 ## Done when
 
 - [ ] Both reported lines are read; the report says what each one is, without the value.

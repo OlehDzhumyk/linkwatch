@@ -14,6 +14,8 @@ An agent of agent-kit read the web UI at ccd1d162 and wrote a screen map (`docs/
 Seen in a headless browser with the demo data, or read in the code. The linkwatch coordinator did not repeat it: prove each point first.
 Part of the UI pass, which is last (owner 2026-12-22). Lines are in `src/web/ui/src/`.
 
+Correction, 2026-12-26 (backlog check; it wins over the text of this file): the lines are now `locale_en.ts:889` ("1 others") and `:1421` (note hint).
+
 ## Done when
 
 - [ ] The text "1 others on it" is correct for one and for many, in both languages (`locale_en.ts:882`).

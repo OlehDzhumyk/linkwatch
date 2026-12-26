@@ -15,6 +15,8 @@ branch:
 Release architecture review 16 (2026-12-10): maintenance cost, no data risk. Full text:
 the review output kept by the coordinator. Kind: refactor (no golden file changes). Model: Sonnet.
 
+Correction, 2026-12-26 (backlog check; it wins over the text of this file): done are the base `Sample` helper (`test_util.rs`) and the test of the `public_addr` hash (`guest_view/events.rs`). `guest_secret` is gone. The `views.mjs` lines are now 28 and 643. The rest is open.
+
 ## Done when
 
 - [ ] (A runtime `tempfile` dependency needs an owner yes; a helper with `std` does not.) One atomic file write helper (`tempfile::NamedTempFile::new_in` + `persist`, mode, owner, dir fsync) replaces the 7 writers (credentials.rs:294, guests.rs:221, lw-store lib.rs:472, level_task.rs:232, mark_intake.rs:173, cli/level.rs:204,232).

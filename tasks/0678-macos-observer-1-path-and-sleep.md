@@ -14,6 +14,8 @@ Owner 2026-12-22: "треба збирати всі дані які можем �
 
 Split 2026-12-23: probes are in 0756, the link readers in 0757. This task joins them. Facts: `docs/design/platform-facts.md`.
 
+Correction, 2026-12-26 (backlog check; it wins over the text of this file): the Clippy fault `drop(nl)` in `background.rs` is gone. The other boxes are open.
+
 ## Done when
 
 - [ ] `linkwatch run` records a session on a Mac with M1, M2 and M3; the refusal of task 0590 goes for macOS.

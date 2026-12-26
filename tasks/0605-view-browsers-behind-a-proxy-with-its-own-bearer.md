@@ -16,6 +16,8 @@ Review 0603 r1 (`reviews/2026-12-22-0603-claude-opus-5-6-r1.md`), findings F1 to
 
 The base had the same or a worse result. CHANGELOG and LIMITS say "one wrong token" and "10 wrong tokens": not exact.
 
+Correction, 2026-12-26 (backlog check; it wins over the text of this file): INSTALL.md 431-433 now describes the revoke. The fault is still in the code: `token_guard.rs` gives the owner role for a view key with the right token.
+
 ## Done when
 
 - [ ] In the wait, a `view` key with any token beside it gets the `view` rights; the answer is the same for a right and a wrong token.

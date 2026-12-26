@@ -4,7 +4,7 @@ title: "A timeout is evidence, not proof that the access point acted"
 status: todo
 priority: p3
 size: m
-depends: 0636, 0657
+depends: 0636, 0657, 0600
 branch:
 ---
 
@@ -14,6 +14,8 @@ branch:
 It gives high confidence, removes the blind of a busy channel and contradicts suspects in this computer. But a full channel, a weak signal or a stopped
 adapter also gives a timeout. So more evidence makes a false answer stronger. [docs/design/feature-interaction.md](../docs/design/feature-interaction.md): S4, S14, S15, X1, X5.
 Do this after step 1 of task 0600 is merged (the same files) and before its step 3: "no beacon" and "no acknowledgement" must use this rule at once.
+
+Correction, 2026-12-26 (backlog check; it wins over the text of this file): `ap_timeout_only` exists, and a timeout removes no blind on a busy channel (`blinding.rs`). The other boxes are open.
 
 ## Done when
 

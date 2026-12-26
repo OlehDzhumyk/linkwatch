@@ -12,6 +12,8 @@ branch:
 
 Release reviews of v1.0.0..40f17ba1 (2026-12-16, Opus: quality and architecture) found no code must. Task 0595 moved the Rust boxes to 0598, 0599 and 0488, and the open web UI boxes of 0271, 0516, 0533 and 0538 here.
 
+Correction, 2026-12-26 (backlog check; it wins over the text of this file): the channel rule is in `crates/lw-model/src/radio.rs`; `gap_s` is at `format.ts:332`. The words of `manager` and `public_addr` are a box of 0767: do them there. The field `coverage_limits` comes from 0599 first.
+
 ## Done when
 
 - Moved to 0598: D-Bus match rules name their sender (`crates/lw-sense/src/managers/mod.rs`): a signal from another local user stores no event.

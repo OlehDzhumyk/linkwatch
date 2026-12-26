@@ -12,6 +12,8 @@ branch:
 
 Review of 0764 (`reviews/2026-12-24-0764-*`, f1 to f5). None of them lets `release.yml` publish without the check.
 
+Correction, 2026-12-26 (backlog check; it wins over the text of this file): the last box is done. Open: `publish-release.sh` uses HEAD, no `sha256sum -c`, `release.md` names no reader, `check-portable.sh:6` names ci.yml.
+
 ## Done when
 
 - [ ] f1: `packaging/publish-release.sh`, started by hand, checks the runs of the commit of the tag, not of HEAD. This is for the `ci` run and for the macOS run. A row in `publish-release.test.sh` with HEAD on another commit, red without the change.

@@ -13,6 +13,8 @@ branch:
 Owner 2026-12-22: a history of the devices of a network, with a warning, delete, automatic delete and hiding. The owner accepted the specification (D1 a, D2 a, D3 a) and ADR 0026 on 2026-12-22.
 Specification: [docs/design/home-devices.md](../docs/design/home-devices.md), sections 3, 4.1, 6.2, 6.3 and 8.1.
 
+Correction, 2026-12-26 (backlog check; it wins over the text of this file): the DEBUG lines are now `observer.rs:173` and `probe/mod.rs:214`, `:231`, `:244`. 0667 is merged, so the `reader_state` box applies.
+
 ## Done when
 
 - [ ] A task in `lw-run` reads the table each 60 s and takes the results of the sweep, only as section 3.1 permits. Without a yes nothing is stored: a test runs it for each row "no" and finds no file.

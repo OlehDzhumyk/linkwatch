@@ -4,7 +4,7 @@ title: "One recording of 7 days proves the new collectors"
 status: blocked
 priority: p2
 size: s
-depends: 0667, 0670, 0671, 0672, 0674, 0643, 0651, 0668, 0669, 0673, 0682, 0684, 0686, 0688, 0760, 0762, 0763, 0841, 0844, 0847, 0861, 0862, 0863, 0864
+depends: 0667, 0670, 0671, 0672, 0674, 0643, 0651, 0668, 0669, 0673, 0682, 0684, 0686, 0688, 0760, 0762, 0763, 0841, 0844, 0847, 0861, 0862, 0863, 0864, 0692, 0852, 0857
 branch:
 ---
 
@@ -12,6 +12,8 @@ branch:
 
 Replaces the last boxes of tasks 0230 and 0231 (owner 2026-12-23). One recording for all collectors, not one for each task.
 The owner accepted one recording of 7 days on the lab host after the last Linux collector (2026-12-23). It also serves 0672 and 0644. Blocked until then; the owner names the day. It is a CI host now (HANDOFF section 2).
+
+Correction, 2026-12-26 (backlog check; it wins over the text of this file): 0692, 0852 and 0857 are in `depends`: their proof uses the same recording, or must come before it.
 
 ## Done when
 

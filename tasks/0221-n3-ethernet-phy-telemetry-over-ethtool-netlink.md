@@ -74,6 +74,8 @@ an Ethernet incident with no cause, and the reference path looks healthy to Obse
    confidence.
 5. **Core** (verdict accuracy for wired incidents; observer blind spots H9, H20). Order: third.
 
+Correction, 2026-12-26 (backlog check; it wins over the text of this file): "The monitor records only carrier loss" is false. The counters record keeps the cable counters since 0422. The socket and the raw values belong to 0762. No `nic_errors` cause exists yet.
+
 ## Done when
 
 - [ ] First: the check with a real bad cable (E7) says which cards count errors. No growth on common cards: the CRC rule stops, and only the link speed stays.

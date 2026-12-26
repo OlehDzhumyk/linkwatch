@@ -16,6 +16,8 @@ Task 0295 (same crates) goes first; it deletes duplicated pack text.
 
 Part 0599a is merged (the checked boxes). The open boxes have no branch.
 
+Correction, 2026-12-26 (backlog check; it wins over the text of this file): the ticked boxes are done. The open ones are valid. This task gives the field `coverage_limits` of the API; 0537 shows it later.
+
 ## Done when
 
 Report

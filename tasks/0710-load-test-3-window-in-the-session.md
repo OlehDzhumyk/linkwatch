@@ -4,7 +4,7 @@ title: "Load test 3: the session knows the time of the load"
 status: todo
 priority: p3
 size: m
-depends: 0708
+depends: 0708, 0760
 branch:
 ---
 
@@ -13,6 +13,8 @@ branch:
 Our own load must not be a fault of the network. The marks of the internet speed test cannot be used: they would make a false `f_bufferbloat` and a false "turn on SQM".
 The owner accepted [docs/design/load-and-pair-tests.md](../docs/design/load-and-pair-tests.md) (2026-12-22).
 Specification: section 9 of that document.
+
+Correction, 2026-12-26 (backlog check; it wins over the text of this file): the event kinds are in `crates/lw-model/src/model/event_kind.rs`. The lock comes from 0760.
 
 ## Done when
 

@@ -2,7 +2,7 @@
 id: 0860
 title: "The age limit of the daily summaries works: `daily_max_age_days` is read"
 status: todo
-priority: p2
+priority: p1
 size: s
 depends:
 branch:

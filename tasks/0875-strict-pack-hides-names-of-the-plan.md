@@ -2,7 +2,7 @@
 id: 0875
 title: "A strict pack hides the names of the site plan: building, room and point"
 status: todo
-priority: p2
+priority: p1
 size: s
 depends: 0763
 branch:

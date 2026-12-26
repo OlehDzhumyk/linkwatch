@@ -24,6 +24,8 @@ decides.
 A rule for every box: a behaviour change starts with a test that fails on master. A change of a
 golden file needs an explanation per entry and the `Golden-change` trailer.
 
+Correction, 2026-12-26 (backlog check; it wins over the text of this file): only the golden refresh and the owner items are open. There is no C1a/C1b split now. The step of `scripts/ci.sh:175` is another one now. The Ukrainian default text is at `locale_uk.ts:722`.
+
 ## Done when
 
 lw-core

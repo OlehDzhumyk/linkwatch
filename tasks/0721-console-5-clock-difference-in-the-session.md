@@ -14,6 +14,8 @@ Two copied sessions can be compared only when the difference of their clocks is 
 Accepted by the owner, 2026-12-23.
 Specification: section 7 of [docs/design/console-and-meters.md](../docs/design/console-and-meters.md).
 
+Correction, 2026-12-26 (backlog check; it wins over the text of this file): the event kinds are in `crates/lw-model/src/model/event_kind.rs`, not `model.rs`.
+
 ## Done when
 
 - [ ] Event `clock_diff {console, diff_ms, err_ms}` in the session of the meter: at the start, each hour, and after a change above 100 ms. `console` is a random id, no name and no address.

@@ -4,7 +4,7 @@ title: "An adapter that stops is one fault with one line, also when its driver r
 status: todo
 priority: p2
 size: m
-depends: 0650, 0656
+depends: 0650, 0656, 0600
 branch:
 ---
 

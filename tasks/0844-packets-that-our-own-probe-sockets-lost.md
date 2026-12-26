@@ -12,6 +12,8 @@ branch:
 
 Item V17 of `docs/design/collection-inventory.md`, split from 0683. A full receive buffer of our own socket looks like loss in the network. It is a fault of the observer.
 
+Correction, 2026-12-26 (backlog check; it wins over the text of this file): the "not beside" line is old. Only 0669 and 0688 touch the same files.
+
 ## Done when
 
 - [ ] Lost packets of each own probe socket (`SO_MEMINFO`), by path and probe. A test fills the buffer of a socket and gets a count above 0.
