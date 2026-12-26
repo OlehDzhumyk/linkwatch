@@ -1,35 +1,20 @@
-//! What a reader that is not the owner may see of a stored line (task 0483 f1, ADR 0017): a
-//! `path_trace` event loses its hop addresses, and a `mark` event its note (task 0428, design
-//! canary-mark-and-stats §1.2 rule 2). A sample or a `link_change` event loses the host's global
-//! IPv6 address and the IPv6 gateway (task 0462: the address holds the home's delegated prefix).
-//! Task 0540 f1: they lose the IPv4 address and the gateway too; a value that is there becomes
-//! `0.0.0.0`, so "has an address" stays. A trace loses its target, a speed result the address in
-//! its URL and error, the start check card the addresses in its lines (f4, f10).
-//! A `dhcp_lease` event loses the addresses of its servers (task 0486: they name the ISP as the
-//! trace hops do); the roles stay. A sample loses the DNS server address, a Wi-Fi station and a
-//! scan their SSIDs and BSSIDs, a router sample its model, a roam, reconnect or Wi-Fi disconnect
-//! event its BSSIDs, a `note` event its text, a `security` event its detail, and the network
-//! fingerprint (a `network_info` event and `session.network` of `/api/status`) its gateway
-//! address and MAC, BSSIDs and ISP hop (task 0486 r2 to r4, owner decision "strip now": they
-//! name the home, the ISP or the router).
-//! The owner keeps them (the ISP hop is shown to the owner already). Used by `/api/events`,
-//! `/api/sessions/{id}/events`, the `/api/live` feed, `/api/status` and `/api/scan`.
+//! What a reader that is not the owner may see (ADR 0017). The owner gets each value as stored; a
+//! guest gets a copy without the values that name the home, a person, a device or the ISP.
 //!
-//! Task 0491: the routes that read whole sessions (report, export, summary, session list, support
-//! pack, compare, evidence, router audit and advice) give a reader that is not the owner a copy
-//! too. Two kinds of rule: a field rule per record type for a value with no fixed form (an owner
-//! note, a router model, an SSID), and one form rule for free text ([`scrub_text`]): every IPv4
-//! or IPv6 address, every MAC or BSSID and every SSID becomes `[hidden]`, also in a field
-//! that is added later and in text of an older writer. The table of every route and field: the
-//! report of task 0491.
+//! Two kinds of rule:
+//! - A field rule, for a value with no fixed form (an owner note, a router model, an SSID). An address
+//!   that is there can become `0.0.0.0`, so "has an address" stays. A role of an address stays.
+//! - One form rule for free text ([`scrub_text`]): every IPv4 or IPv6 address, every MAC or BSSID and
+//!   every SSID becomes `[hidden]`, also in a field that is added later and in text of an older writer.
 //!
-//! Task 0840: no copy holds the name of a place, a session label or the point in a session id. The
-//! mapping is in `guest_names`; its rule for free text runs in each JSON body here.
+//! No copy holds the name of a place, a session label or the point in a session id. The mapping is in
+//! `guest_names`; its rule for free text runs in each JSON body here.
 //!
-//! Every record type (`guest_view/records.rs`), event kind (`guest_view/events.rs`) and response field
-//! (below) is named, with no `_` arm (tasks 0486, 0491): a new kind or field does not compile until it
-//! is decided there. **To add a field of a record or an event** (task 0751): the build stops in
-//! those two files until you name it.
+//! `guest_view/records.rs` names each record type; the rules of its fields are in one file per group
+//! (`sample.rs`, `wifi.rs`, `host.rs`, `counters.rs` with `transport.rs` and `cpu.rs`). The event kinds
+//! are in `events.rs`, the meta of a session in `meta.rs`, the response fields below. Each kind and
+//! field is named, with no `_` arm. **To add a field of a record or an event**: the build stops in
+//! those files until you name it.
 //! 1. A number, a flag, a time or a code of ours that a guest may see: write `field: _`. It goes
 //!    out as stored.
 //! 2. A value that names the home, a person, a device or the ISP (an address, a network name, a
@@ -40,25 +25,30 @@
 //!
 //! Never write `..` or a `(_)` arm for a value with fields: then the build does not stop.
 
+mod counters;
 mod cpu;
 mod events;
+mod host;
+mod meta;
 mod records;
+mod sample;
 mod transport;
+mod wifi;
 
-use super::guest_names::{GuestNames, Reader};
+use super::guest_names::Reader;
 use crate::Role;
 use crate::live::LiveSnapshot;
 use crate::model::verdict_stored::InFull;
-use crate::model::{
-    AdapterId, Envelope, Link6, LinkState, NetworkFingerprint, PathTarget, RouterSample, Sample, ScanReport, SessionMeta, SpeedResult,
-    WifiStation,
-};
+use crate::model::{Envelope, Link6, LinkState, RouterSample, Sample, ScanReport, SessionMeta, SpeedResult, WifiStation};
 use crate::start_check::{FirstRun, StartCheck, StartCheckItem, StartCheckLine};
 use axum::response::IntoResponse;
-use records::{drop_network_ids, strip, strip_router, strip_sample, strip_scan, strip_speed};
+use host::{strip_router, strip_speed};
+use records::strip;
+use sample::strip_sample;
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::net::Ipv4Addr;
+use wifi::{drop_network_ids, strip_scan};
 
 pub(crate) use super::guest_places::{strip_control, strip_plan, strip_site};
 #[cfg(feature = "router-audit")]
@@ -66,6 +56,7 @@ pub(crate) use super::guest_sessions::strip_audit;
 pub(crate) use super::guest_sessions::{
     pack_opts, report_body, strip_compare, strip_report, strip_session, strip_session_entry, strip_summary,
 };
+pub(super) use meta::strip_meta;
 
 /// `env` as `reader` may see it. No copy when nothing is taken away.
 pub(crate) fn for_role<'a>(env: &'a Envelope, reader: &Reader) -> Cow<'a, Envelope> {
@@ -166,44 +157,6 @@ pub(super) fn scrub_in_place(text: &mut String) {
     }
 }
 
-/// The meta of a session (task 0491): the owner note (free text: it may name a place or a person),
-/// the addresses of the network and of each path, the SSID of a path. The config gets the form
-/// rule. The label goes; the point and the session id become those of `names` (task 0840). The signal
-/// set stays: it holds codes only (task 0626). Of an adapter the driver, the bus, the numbers and the antennas
-/// stay; the kernel release and the driver version do not: they tell which holes this host has (task 0662).
-pub(super) fn strip_meta(m: &mut SessionMeta, names: &GuestNames) {
-    #[rustfmt::skip] // One line per few fields: the size rule counts lines.
-    let SessionMeta {
-        v: _, session, started: _, host: _, version: _, point, label, note, config, host_id: _, tz_offset_s: _,
-        clock_synced: _, network, targets, signals: _, adapters
-    } = m;
-    (*label, *note) = (None, None);
-    *session = names.session_id(session);
-    point.iter_mut().for_each(|p| *p = names.place(p).into());
-    names.hide_value(config);
-    scrub_value(config);
-    network.iter_mut().for_each(drop_network_addresses);
-    for t in targets {
-        let PathTarget { iface: _, role: _, gateway_ip, gateway_mac, subnet: _, ssid } = t;
-        (*gateway_ip, *gateway_mac, *ssid) = (None, None, None);
-    }
-    for a in adapters {
-        #[rustfmt::skip] // One line per few fields: the size rule counts lines.
-        let AdapterId {
-            iface: _, since: _, kernel, driver: _, driver_version, bus: _, vendor: _, device: _, antennas: _
-        } = a;
-        (*kernel, *driver_version) = (None, None);
-    }
-}
-
-/// The gateway address and MAC, the BSSIDs and the ISP hop. The subnet stays: a LAN prefix that
-/// many homes share.
-fn drop_network_addresses(f: &mut NetworkFingerprint) {
-    let NetworkFingerprint { gateway_ip, gateway_mac, subnet: _, bssids, isp_hop } = f;
-    (*gateway_ip, *gateway_mac, *isp_hop) = (None, None, None);
-    bssids.clear();
-}
-
 /// Every IPv6 address of the link goes. The flag of a failed DAD stays: it is an observer fact. The
 /// IPv4 address and the gateway become `0.0.0.0` when they are there (task 0540 f1): a guest still
 /// sees whether the path has an address. The link flags, the prefix length and the byte counts stay.
@@ -263,7 +216,7 @@ fn rekey(m: &mut serde_json::Map<String, serde_json::Value>, shown: impl Fn(&str
 pub(crate) use lw_model::alias_names;
 
 /// `v` as JSON for `reader` in a live route (status, minutes, scan, events, site, plan): as it is for
-/// the owner; another reader gets the names of [`GuestNames::hide`] and the aliases of
+/// the owner; another reader gets the names of `GuestNames::hide` and the aliases of
 /// [`alias_names`], and no other change (the form rule of [`json_for`] would hide the subnet that
 /// these routes show).
 pub(crate) fn aliased_json_for<T: serde::Serialize>(v: &T, reader: &Reader) -> axum::response::Response {
@@ -279,7 +232,7 @@ pub(crate) fn aliased_json_for<T: serde::Serialize>(v: &T, reader: &Reader) -> a
 }
 
 /// An envelope of the live feed as JSON `data` of `reader`: [`for_role`] and, for a reader that is
-/// not the owner, [`GuestNames::hide`] and [`alias_names`]. The owner gets the line as it was.
+/// not the owner, `GuestNames::hide` and [`alias_names`]. The owner gets the line as it was.
 pub(crate) fn feed_event(env: &Envelope, reader: &Reader) -> Option<axum::response::sse::Event> {
     let seen = for_role(env, reader);
     let event = axum::response::sse::Event::default();
@@ -292,7 +245,7 @@ pub(crate) fn feed_event(env: &Envelope, reader: &Reader) -> Option<axum::respon
 
 // ---------- the copies of the session routes (task 0491) ----------
 
-/// `v` as JSON for `reader`: as it is for the owner; with [`GuestNames::hide`] and the form rule on
+/// `v` as JSON for `reader`: as it is for the owner; with `GuestNames::hide` and the form rule on
 /// every string for another reader. An object key stays: it is a word of ours.
 pub(crate) fn json_for<T: serde::Serialize>(v: &T, reader: &Reader) -> axum::response::Response {
     let Some(names) = reader.names() else { return super::json_body(v) };
@@ -337,50 +290,5 @@ pub(crate) fn evidence_for<T: serde::Serialize>(v: &T, reader: &Reader) -> axum:
             json_for(&value, reader)
         }
         Err(e) => super::internal(e).into_response(),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::events::strip_event;
-    use super::*;
-    use crate::model::{EventKind, Platform, Signal, SignalMissing, SignalSet};
-
-    /// Task 0626: a guest sees which signals a session lacks, in the meta and in the event.
-    #[test]
-    fn a_guest_sees_the_signal_set() {
-        let set = SignalSet {
-            platform: Platform::Macos,
-            given: [Signal::Link].into(),
-            missing: [(Signal::WifiId, SignalMissing::Permission)].into(),
-        };
-        let mut ev = EventKind::Signals(set.clone());
-        strip_event(&mut ev, &GuestNames::default());
-        assert_eq!(ev, EventKind::Signals(set.clone()));
-        let mut meta = SessionMeta { signals: Some(set.clone()), ..crate::test_util::meta_at("s", None, chrono::DateTime::UNIX_EPOCH) };
-        strip_meta(&mut meta, &GuestNames::default());
-        assert_eq!(meta.signals, Some(set));
-    }
-
-    /// Task 0662: of an adapter a guest gets the driver, the bus, the numbers, the antennas and the
-    /// path by its alias; no kernel release and no driver version.
-    #[test]
-    fn a_guest_sees_the_model_of_an_adapter_only() {
-        let stored = serde_json::json!({
-            "iface": "wlx020000000001", "since": "2026-12-01T00:00:00Z", "kernel": "6.8.0-1-test", "driver": "mt7921u",
-            "driver_version": "1.2", "bus": "usb", "vendor": "0e8d", "device": "7961", "antennas": 2
-        });
-        let mut meta = SessionMeta {
-            adapters: vec![serde_json::from_value(stored).unwrap()],
-            ..crate::test_util::meta_at("s", None, chrono::DateTime::UNIX_EPOCH)
-        };
-        strip_meta(&mut meta, &GuestNames::default());
-        let mut seen = serde_json::to_value(&meta).unwrap();
-        alias_names(&mut seen);
-        let want = serde_json::json!({
-            "iface": "wifi-usb", "since": "2026-12-01T00:00:00Z", "driver": "mt7921u", "bus": "usb", "vendor": "0e8d",
-            "device": "7961", "antennas": 2
-        });
-        assert_eq!(seen["adapters"], serde_json::json!([want]));
     }
 }
