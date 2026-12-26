@@ -28,7 +28,8 @@
 
 /// Puts each named field of a struct under its own name, for a group that is copied almost whole:
 /// `put_each!(o, c, IpCounters { a, b, c: _ })`. A field with `: _` stays out of the bundle (say why).
-/// Each field must be named: a new one stops the build, and `..` does not parse.
+/// Each field must be named, and `..` does not parse. The compiler says "pattern requires `..`" here for
+/// a field that a list does not name: add the field to that list, never `..` to this pattern.
 macro_rules! put_each {
     (@one $o:ident, $field:ident) => { $o.put(stringify!($field), $field) };
     (@one $o:ident, $field:ident _) => { $o };
