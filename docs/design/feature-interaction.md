@@ -1,6 +1,7 @@
 # How the open features work together (design for task 0654)
 
 Status: accepted by the owner, 2026-12-22: option a for each decision, but D2 never delays a collector. Task: [tasks/0654](../../tasks/0654-how-the-features-work-together.md).
+State of 2026-12-26: 0628, 0636, 0641, 0642, 0648, 0649, 0650, 0662 and 0668 are built. 0600 is in work. 0559 is dropped.
 Base: master `077361af`, and the branches of tasks 0636, 0600 (step 1) and 0628 as they were on that day.
 This document says who decides when two specs speak about the same second. Nothing here was run: it comes from reading the code, the branches and the specs.
 Dropped task ids in this file: 0407 is now 0678 and 0679; 0230 is now 0670 to 0674 (proof: 0755); 0231 is now 0674 and 0675 (proof: 0755); 0653 is now 0685 and 0686; 0232 is dropped (the owner postponed the upload test).
@@ -11,11 +12,11 @@ Dropped task ids in this file: 0407 is now 0678 and 0679; 0230 is now 0670 to 06
    makes the report say "cannot judge". A *symptom* is only shown. Most conflicts come from a symptom that is used as an act.
 2. **A blind needs "the air was full". A cause needs "the air was full because of others".** (Accepted for task 0636.)
 3. **More evidence must not make the blame of the network stronger, unless it is an act or a witness.** Two rules of today break this:
-   a timeout counts as an act of the access point, and own traffic of 1 to 10 Mbit/s removed the busy readings (0636 corrects it).
+   a timeout counts as an act of the access point, and own traffic of 1 to 10 Mbit/s removed the busy readings (0636 has corrected it).
 4. **The first sentence is the weakest part.** In the real case of task 0636 all analysis is correct, and the person still
    reads "19 incident(s) could not be attributed". Tasks 0655 and 0658 correct the headline.
 5. **An adapter that stops can still blame the network.** The driver reports it 5 s or more later, and a late reset reads as a
-   "consequence". The transmit watchdog (0650) corrects this, but only with its own time rule (0659).
+   "consequence". The transmit watchdog count (0650, built) can correct this, but only with its own time rule (0659).
 6. **A part of the list changes no sentence.** Section 8 names what to stop, merge or delay.
 
 ## 2. Words
@@ -40,11 +41,11 @@ Linux, one device, Wi-Fi only, no calibration. From 12:00 to 12:30 other devices
 > 19 outage(s) came while the Wi-Fi channel was much busier than usual (24% instead of 0.1%). This is the likely reason. The report does not judge the router or the line in this time. *(0655)*
 > wlo1: the Wi-Fi channel was much busier than usual from 12:00 to 12:30: 24% of the time, 0.1% is usual, with little traffic of this computer. In this time 5.3% of the measurements failed, in the other time 0%; very late answers on an idle link: 4. The busy channel is a likely reason, not a proven one. *(0636)*
 
-- **Now:** master blames the network and says "19 of 19 outages start between 12:00 and 12:59". With 0636 this pattern goes away (it counts only
-  outages of the network), and the first sentence is "19 incident(s) could not be attributed — see the limits listed in the report."
+- **Before 0636:** master blamed the network and said "19 of 19 outages start between 12:00 and 12:59". With 0636 (built) this pattern is gone (it
+  counts only outages of the network), and the first sentence is "19 incident(s) could not be attributed — see the limits listed in the report."
 - **Not in the report:** an hour pattern, a source of the load ("the neighbours"), a request to the provider.
 - **Each incident row** has one line with the reason. The router and the line are one row, not two equal ones (0655).
-- **Trial 0559** could name the network that uses the air. No other feature can. That is the only sentence that monitor mode adds.
+- **Monitor mode** could name the network that uses the air. Its trial (0559) is dropped. No other feature can. That is the only sentence that monitor mode adds.
 - **Test:** 24 h of 1 s ticks, survey each 10 s, 19 gaps of 5 s. Control: the same gaps at 0.1 % busy give `network`, `low`.
 
 ### S2. A weak host, a full queue and a full channel
@@ -71,7 +72,7 @@ Linux laptop, USB Wi-Fi adapter, a good cable. The adapter stops at 10:00:00. Th
 adapter at 10:00:06, and the connection is back at 10:00:08.
 
 > The network was healthy. This computer caused 1 outage(s): its network adapter stopped. *(0658)*
-> The network adapter of this computer stopped sending at the start of the outage. Its driver reported this. *(0659, needs 0650)*
+> The network adapter of this computer stopped sending at the start of the outage. Its driver reported this. *(0659; 0650 is built)*
 
 - **Now:** the reset came 6 s after the start, and the limit is 5 s (1.5 ticks for "interface gone"). So the report says "The driver reset came
   6 s after the outage began: a consequence, not the cause", and the headline is "Ethernet stayed stable while Wi-Fi failed — issue is on the wireless hop."
@@ -163,7 +164,7 @@ The report of the Mac alone:
 
 > 1 outage(s) cannot be judged: this computer does not report the state of its network adapter and the channel load. A cable or a second device would show the reason. *(0629, 0655)*
 
-- **0648 must come before 0630:** macOS gives the same false router address in each home. With it two homes would be "the same network".
+- **0648 (built) had to come before 0630:** macOS gives the same false router address in each home. Without 0648 two homes would be "the same network".
 - **Without 0630** the Mac counts as "stayed up", and the outage becomes a false fault of the Linux place.
 - **One join rule for all inconclusive incidents** (X9), not only for a missing signal. In S1 with two devices both incidents are `inconclusive`, and `compare` says nothing.
   It must say: "2 devices lost the connection at the same time, so this was not a fault of one device. The Wi-Fi channel was busy: the air or the router is the reason." *(0630)*
@@ -297,7 +298,7 @@ Paths are below `crates/lw-core/src/`. One owner for each conclusion. A task tha
 
 | Value | Definition | Who must change |
 |---|---|---|
-| usual busy level | `usual_busy_levels` (0636): each frequency, all kept data, 30 minutes or more | `measurer-quality.md` 5.2 says 24 h, access point and band: it must point to this function |
+| usual busy level | `usual_busy_levels` (0636): each frequency, all kept data, 30 minutes or more | `measurer-quality.md` 5.2 points to this function for the busy share |
 | busier than normal | 20 % (`BUSY_ANOMALY_FLOOR_PCT`) | the pair test and `calibrate` use this constant |
 | full channel | 70 % (`BUSY_CONGESTED_PCT`), all readings | the advisor has 60 % (ANALYSIS-MAP, D2): not in this work |
 | own load | on the air: 1 Mbit/s (`busy/limits.rs`). As the reason of an outage: 10 Mbit/s or 2000 packets/s | two questions, two values; the names must say which |
@@ -382,7 +383,7 @@ Severity: **A** = a false answer, **B** = a true but useless or double sentence,
 | X15 | C | Linux without channel load says `network`, `low`; a Mac says "cannot judge" for the same facts | Owner decision D1 | 0655 |
 | X16 | C | Own traffic "not read" could become 0 and then "little traffic of this computer" | Not read = the blind can stay, no cause, no such words | 0636, 0628 (accepted) |
 | X17 | B | The patterns count only outages of the network. After 0636 the outages of a busy channel leave them, so a channel that is busy each evening has no sentence | 0227 says on how many days the busy time came. The patterns stay as they are | 0227 |
-| X18 | C | The steps S1 to S6 of `measurer-quality.md` have no task files, and S2, S6 are in two scenarios | The coordinator creates them; S1 first | S1 to S6 |
+| X18 | C | The steps S1 to S6 of `measurer-quality.md` had no task files, and S2, S6 are in two scenarios | Created: 0660 to 0666 (0662, step S3, is built); S1 first | 0660 to 0666 |
 
 ## 7. The order of the work
 
@@ -422,7 +423,7 @@ Owner 2026-12-22: accepted, with one change. **Collection is never delayed becau
 
 | Item | Proposal | Reason: which sentence changes? |
 |---|---|---|
-| 0653 (second signal value, USB power, pause frames) | **not now** | none in S1 to S16 |
+| 0653 (second signal value, USB power, pause frames); dropped: now 0685 (L4, built) and 0686 (L5, L6) | **not now** | none in S1 to S16 |
 | 0221 steps E2 to E6 | **wait for E7**; then link speed first | S6 has the correct headline already; many cards may not count errors |
 | `n_eee_active`, cable test (E8) | **not now** | none; the first needs three short losses each night, the second most cards cannot do |
 | 0646 (packets out of order in the text) | **not now**; 0642 still collects | a person cannot use the number; no limit exists before 20 tests on 2 hosts |
@@ -433,12 +434,12 @@ Owner 2026-12-22: accepted, with one change. **Collection is never delayed becau
 | `f_evening_rtt` | **merge** into 0227 | S11 |
 | "Usual here: …" as a line | **merge** into the table "This device" | S13 must stay short |
 | 0651 (queues) | **after M2** | S2 only, and only with a later reader |
-| 0559 (monitor mode) | trial only, as decided | S1: the one sentence that nothing else can give |
+| 0559 (monitor mode) | trial only, as decided; the task is dropped now | S1: the one sentence that nothing else can give |
 | S5, S6 (side by side) | **last** of L6 | S8 only, and only in homes with two devices |
 | 0652 | only the values that `compare` reads today | the others need no code before a second platform exists |
 | 0230, 0231, 0232, 0233, 0234 | not part of this plan | they add other faults, not another reason for the same second; 0232 waits for the owner. The rule of section 5 holds for them too |
 | 0708 to 0716 (load test between two own devices, [load-and-pair-tests.md](load-and-pair-tests.md)) | not part of this plan | after the collectors and the spec 0577. The window of the load is an act of the observer: it can only take blame from the network |
-| 0717 to 0727 (one console, several meters, [console-and-meters.md](console-and-meters.md), draft) | not part of this plan | they add no signal and no verdict. The notice of a test between two other devices has the same rule |
+| 0717 to 0727 (one console, several meters, [console-and-meters.md](console-and-meters.md), accepted 2026-12-23) | not part of this plan | they add no signal and no verdict. The notice of a test between two other devices has the same rule |
 
 ## 9. New Ukrainian texts
 

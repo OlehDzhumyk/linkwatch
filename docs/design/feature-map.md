@@ -39,16 +39,18 @@ Platforms: L = Linux, M = macOS, W = Windows. "2nd" = what a second device with 
 | F14 | A list of the devices at home, with a yes, delete, hiding | [home-devices](home-devices.md) | 0691 to 0697 | accepted, open | – | L; on M no yes is possible | each device has its own list |
 | F15 | Several devices, one console | [console](console-and-meters.md) | 0717 to 0725 (0726 dropped, 0727 blocked) | accepted (owner 2026-12-23), open | 0717 first | L, M | is the feature |
 | F16 | A load test between two own devices | [load test](load-and-pair-tests.md) | 0708 to 0715 (0716 dropped; 0713 blocked: a real pair) | accepted, open | F15; 0713 also 0684 | L, M | is the feature |
-| F17 | Is a reading of this adapter good; two devices side by side | [measurer](measurer-quality.md) | 0660, 0661, 0663 to 0666 | accepted | 0660 first; 0664 a real pair | L | `calibrate --pair` |
+| F17 | Is a reading of this adapter good; two devices side by side | [measurer](measurer-quality.md) | 0660 to 0666 | 0662 built; 0660, 0661, 0663 to 0666 accepted | 0660 first; 0664 a real pair | L | `calibrate --pair` |
 | F18 | How often is the verdict right | [fault lab](fault-lab.md) | 0740 to 0746 (0747, 0748 blocked) | accepted (owner 2026-12-23), open | 0740 first | L | level (d), later |
 | F19 | The analysis reads the new data | feature-interaction | 0600, 0599, 0629, 0635, 0637, 0644 to 0646, 0652, 0655 to 0659, 0704 | accepted; paused | the collectors | all | see that file |
 | F20 | Upload test | [upload](upload-test.md) | 0232 (dropped) | **postponed: not planned** | – | – | – |
-| F21 | Packages, images, phone, CVE, web UI rest | – | 0409 to 0411, 0430, 0485, 0537, 0605, 0617 to 0621, 0601 and others | later | #4, #5 | – | – |
+| F21 | Packages, images, phone, CVE, web UI rest | – | 0409 to 0411, 0430, 0485, 0537, 0605, 0617 to 0621, 0601 and others | 0618, 0619 built; the rest later | #4, #5 | – | – |
 
 ## 2. The conflicts
 
 Severity: **A** a false answer, a privacy leak or lost data. **B** double or useless work. **C** a wrong order.
 `home:54` is a line of `home-devices.md`. Other short names: `mode` home-mode, `lan` lan-and-web-collection, `con` console-and-meters, `load` load-and-pair-tests, `lab` fault-lab, `inv` collection-inventory, `fi` feature-interaction.
+
+Applied on 2026-12-23: K2, K6, K14, K19, K20, K22, K24, and the text of `delete --all` of K3. These rows show the conflict as it was before.
 
 ### 2.1 Identity and facts
 
@@ -115,7 +117,7 @@ The proposed table. A higher row wins; a lower row waits or is skipped with a co
 | K22 | C | **Root or own user on a Mac.** The recommendation needs test MT5 (`platform-facts.md:151-154`), and no task has MT5. If it fails, root is the fallback, and a web server then runs as root | MT5 is the first step of 0678, with a stop point | 0678 |
 | K23 | B | **The lab and the analysis change the same words.** 0740 stops at an unknown word; 0655, 0656 and 0659 add words. 0746 (truth) and 0657 (sentences) are different tests, so no conflict there (`lab:268`) | The first report comes before the analysis tasks: it is the zero line. Each task that adds a word also changes `scenarios.json` | 0745, 0655, 0656, 0659 |
 | K24 | B | **`ethernet` and 0221 name different fields.** 0221: `HostSample.nic`. The accepted spec: `common_max_mbps`, `eee_active` on the link counters (`ethernet-telemetry.md:69-70`) | The spec wins; correct the box | 0221 |
-| K25 | B | **Rows without an owner.** Kind of NAT (V55) and Bluetooth bytes (V40b) have no task. V72 and V82: `inv:594` says 0678, task 0757 has them | 0757 owns V72 and V82. V55 and V40b: "not planned", with the reason | inventory |
+| K25 | B | **Rows without an owner.** Kind of NAT (V55) and Bluetooth bytes (V40b) have no task. V72 and V82: the inventory named 0678, task 0757 has them (the inventory names 0757 now) | 0757 owns V72 and V82. V55 and V40b: "not planned", with the reason | inventory |
 
 **No conflict found:** 0664 against F15. The mark of `calibrate --pair` needs no open port (`measurer-quality.md:25`), and `load:304` keeps that. The console can start both sides later; that is not planned here.
 

@@ -69,6 +69,8 @@ and `m/` is `crates/lw-model/src/model/`.
 | `traffic` (own load) | `ingest/record.rs` | collected `rx_delta`, `tx_delta` (`model.rs`) | planned 0678 (M1); yes, `if_data64` (S) | planned 0680 (W1); yes, `MIB_IF_ROW2` (W) | suspect SelfTraffic, 30 s (`limits.rs`); Trust |
 | `cpu` | `stages/observer.rs` | collected `cpu_pct` (`m/observer_samples.rs`) | planned 0679 (M5); yes, `host_statistics` (S) | planned 0681 (W8); yes, `GetSystemTimes` (W) | finding; Trust `t_cpu` |
 | `temperature` | `stages/observer.rs` | collected `temp_c` (`m/observer_samples.rs`) | missing; no source found | missing; no source found | finding |
+| `probe_host_delay` | no reader yet | collected `host_ms` (`m/probe.rs`, `model.rs`) | planned 0689 (V81) | missing; no open task | none yet (0644) |
+| `tcp_info` | no reader yet | collected `SpeedResult.tcp` (`m/speed.rs`), `host_ms` of the TCP probe (`m/probe.rs`) | planned 0679 (M9) | planned 0680 (W4) | none yet (0644, 0646) |
 
 Our own scan, our own speed test and late ticks come from linkwatch itself. They are not platform signals.
 `HostSample.throttled` is a plain `bool`: it cannot say "not read". No type change is necessary, because on a

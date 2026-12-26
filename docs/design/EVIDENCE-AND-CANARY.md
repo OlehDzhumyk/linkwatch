@@ -1,7 +1,7 @@
 # Evidence collection and the canary journey (design 0417)
 
 Status: built. Tasks: 0418 to 0429 and 0431 to 0435 (the gaps G1 to G12 and G14 to G18 of section 4). Not built: G13, the Raspberry Pi image (0430, blocked).
-Round 3, 2026-12-08; the owner answered the questions of round 1 (section 6). The text below describes the state before these tasks.
+Round 3, 2026-12-08; the owner answered the questions of round 1 (section 6). The text below describes the state before these tasks. It is history; section 7 (the levels) is kept.
 Task: [tasks/done/0417-design-evidence-and-canary.md](../../tasks/done/0417-design-evidence-and-canary.md).
 
 Owner frame (2026-12-08): first finish 0224 and 0414. Then focus on two things:
@@ -349,6 +349,7 @@ Open question:
    a) Recommended: `SupplementaryGroups=systemd-journal` in the unit. `ProtectKernelLogs=yes`
       and `PrivateDevices=yes` stay. The reader keeps template hits only.
    b) No journal. Kernel facts come only from uevents (0424) and station details (0223).
+   Answer: option a (section 6; [evidence-levels.md](evidence-levels.md) section 1).
    Reason for a: it is the owner's evidence choice with no new capability. The cost: the group
    can read the logs of every service; the template list limits what linkwatch stores.
 
@@ -384,6 +385,8 @@ stays the default, and `diagnose` then means exactly one thing: the journal grou
 | `basic` (default) | probes, link, Wi-Fi, rtnetlink (0421), counters (0422), sentinels (0424), leases (0425), sample window bundles | none beyond today | no free text | today plus < 1 % CPU (to measure) | default |
 | `diagnose` | `basic` plus the journal reader (0423, template hits only) | `systemd-journal` group (a unit drop-in) | template ids and typed fields from logs | journal poll, 10 s | `sudo linkwatch level diagnose`: writes the config key and the drop-in, then tells the person to restart the service. The web UI shows this command; it cannot write as root |
 | `deep` | `diagnose` (or `basic`) plus profile `detailed`, trace on an incident (0226 collection), scans more often | as the level below | as the level below | higher; time-limited | web UI (token) or `linkwatch level deep --hours 48`; a runtime file in the data dir with an end time; at the end it returns to the configured level by itself |
+
+Replaced: `deep` does not change the profile keys ([evidence-levels.md](evidence-levels.md) section 2, rule 2).
 
 Rules:
 

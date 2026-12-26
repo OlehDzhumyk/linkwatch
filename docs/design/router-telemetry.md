@@ -2,6 +2,7 @@
 
 Status: 2026-12-22, D1 decided: nothing is built now, because no OpenWrt router is there for the test.
 D2 to D5 are open. Docs only. Base: 6d3c56f4.
+Since then task 0687 is built: UPnP gives more values ([collection-inventory.md](collection-inventory.md) section 3.6).
 Tasks: [0239](../../tasks/0239-a8-telemetry-source-trait.md) (types),
 [0233](../../tasks/0233-n15-router-telemetry-adapters.md) (adapters and rules),
 [0234](../../tasks/0234-n16-access-line-stats-from-the-modem.md) (access line).
@@ -19,6 +20,7 @@ Dropped task ids in this file: 0239 is part of 0233.
 
 One more case is cheap: a **true router restart**. Today `uptime_s` is the uptime of the WAN
 connection [S1], so the report can only say "WAN reconnected" (task 0541).
+Task 0687 (built) stores a restart number of the UPnP search answer (section 4.4). No rule reads it.
 
 **A locked router** (no password for the owner, no SNMP): all of this stays unknown. The report
 stays as it is today. An absent value is "unknown", never "good".
@@ -35,7 +37,7 @@ gives none of the three cases. Plan for a minority of users.
 
 | Source | Gives | Does not give | Access | Tree | Risk |
 |---|---|---|---|---|---|
-| UPnP IGD (now) | WAN state, WAN connection uptime, bytes, link rates [S1] | processor, memory, table, clients, router uptime | none | `crates/lw-router/src/lib.rs` | low |
+| UPnP IGD (now) | WAN state, WAN connection uptime, bytes, link rates [S1]; since 0687 also packet totals, outside address class (second NAT), NAT state, count of port rules, IPv6 firewall, restart number | processor, memory, table, clients, router uptime | none | `crates/lw-router/src/lib.rs` | low |
 | OpenWrt ubus over HTTP | router uptime, memory [S3]; table count and maximum by `file read` [S4]; signal of each client at the access point [S5] | processor load in %: only the load average [S3]; `/proc/stat` needs an extra access rule | a login of the router; a read-only one needs a manual setup [S6] | on-demand audit: HTTP and JSON, no new crate | clear-text password on the LAN |
 | SNMP v2c | processor load, memory, router uptime [S7] | connection table and client signal: not in the MIBs that were checked | the SNMP service on, a community | `snmp2` 0.5.3 | the community is clear text |
 | MikroTik REST | processor load, memory, router uptime [S8]; table count and a **movable** maximum [S9]; signal of each client [S10] | a fixed table maximum | a user in an own group with `read,api,rest-api` [S11] | on-demand audit: HTTP and JSON | clear-text password over HTTP; the router log gets a line for each login [S11] |
@@ -196,6 +198,8 @@ This rule works **only with OpenWrt** now. The other checked sources have no fix
 ### 4.4 True restart, from `sys_uptime_s`
 
 The boot time is "poll time − `sys_uptime_s`". It does not use the router clock.
+Since 0687 a second source exists: the restart number (`BOOTID.UPNP.ORG`, `lw-model/src/model/router_facts.rs`).
+A router should raise it at each restart. Old routers do not send it. The table below does not use it.
 
 | # | Input | Result |
 |---|---|---|
