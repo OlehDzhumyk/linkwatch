@@ -149,8 +149,8 @@ Instead of relying solely on coarse 10-second CPU averages or static boot-time c
 ### H15. Host Firewall, `nf_conntrack` and Container Networks
 - **What happens:** `Docker`, `Podman`, `libvirt`, `ufw`/`nftables` or `fail2ban` add tables, policy routes (`ip rule`) and NAT. A full `nf_conntrack` table drops new flows silently inside the host kernel.
 - **Signals:** `/proc/sys/net/netfilter/nf_conntrack_{count,max}`; bridges `docker*`, `br-*`, `virbr*`, `veth*` in `/sys/class/net`.
-- **Mapping:** `check` item `conntrack`: Warn at ≥ 70 %, Fail at ≥ 90 %, lists container bridges. Future: sample conntrack fill in `HostSample`.
-- **State:** `check` is **proved** (test `conntrack_levels_and_bridges`). A table that fills during a run is **not built**.
+- **Mapping:** `check` item `conntrack`: Warn at ≥ 70 %, Fail at ≥ 90 %, lists container bridges. The run stores `conntrack_count` and `conntrack_max` each 60 s (task 0683).
+- **State:** `check` is **proved** (test `conntrack_levels_and_bridges`). For a table that fills during a run, the collection is built; the analysis is **not built**.
 
 ### H16. Packet-Rate Storms from Background Programs
 - **What happens:** torrent/DHT, `Syncthing`, `Nextcloud`, `unattended-upgrades`, `snapd` or CI runners send thousands of small packets per second. The byte rate stays at 2–3 Mbit/s (below the H4 limit), but Wi-Fi airtime and conntrack fill up.
@@ -382,7 +382,7 @@ NIC errors, a VPN, battery power and an unknown clock state are no inputs. `Poll
 | Priority | Item | Mitigates |
 |---|---|---|
 | **P0** | Per-iface `rp_filter` check (`max(all, dev)`) + NIC CRC/duplex/carrier_changes reading + USB autosuspend check in `check` | H3, H8, H9 |
-| **P0** | Passive `mono_ns` tick-slip detector -> auto `overrun`, plus kernel NTP `STA_UNSYNC` truthfulness | H1, H10 |
+| **P0** | Passive `mono_ns` tick-slip detector -> auto `overrun`, plus a true clock state (from `chronyd`, not `STA_UNSYNC`; H10) | H1, H10 |
 | **P1** | `nl80211` external `CMD_TRIGGER_SCAN` listener + own traffic (`rx_delta + tx_delta`) in `analyze` | H4, H6 |
 | **P1** | Observer Trust Score (`Clean | Caution | Polluted`) wired into `analyze::Report` and `support_report` (`lw-router` advice: **future**) | H1–H12 |
 | **P2** | `linkwatch check --deep` (timer, loopback, pressure, RX-counter proof for each path) | H1, H7, H8 |
