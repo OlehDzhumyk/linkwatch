@@ -39,7 +39,8 @@
 //!
 //! `connect_status` has its own places, window, lookups and kept names (`Share`), so it takes nothing from the other
 //! events of wpa_supplicant (task 0677). Each share of a source gives its own `gap`. It also takes no time: when it
-//! needs a lookup, it waits (`names::Waiting`), and the reader takes the next signals during the call.
+//! needs a lookup, it waits (`names::Waiting`), and the reader takes the next signals during the call. Its line has
+//! the time at which the reader took its signal, so it can stand after a line with a later time (task 0845).
 //!
 //! An owner change of a source name gives `service_up` or `service_down` and forgets the device
 //! names of that source (NetworkManager numbers its devices again after a restart). A signal about
@@ -47,11 +48,12 @@
 //! is read from the run list at each signal.
 
 use super::*;
+use crate::store::MadeAt;
 use lw_sense::managers::{self, Code, Reader, Received, SOURCES, Signal};
 
 mod names;
 mod rate;
-use names::{Name, Waiting};
+use names::{Name, Waiting, Waits};
 use rate::{Rate, Share, Who};
 
 mod limits {
@@ -102,6 +104,10 @@ pub(super) trait Bus {
     fn index_of(&self, name: &str) -> Option<u32> {
         link::ifindex_sysfs(name).known()
     }
+    /// The clocks of the host now, for an event that is stored later.
+    fn now(&self) -> MadeAt {
+        MadeAt { ts: chrono::Utc::now(), mono_ns: clock::mono_ns() }
+    }
 }
 
 impl Bus for Reader {
@@ -118,17 +124,24 @@ impl Bus for Reader {
 
 pub(super) async fn managers_loop(ctx: Ctx) -> anyhow::Result<()> {
     let list = ctx.ifaces.clone();
-    let emit = |e| ctx.emit(EventKind::Manager(e));
+    let emit = |e, at| match at {
+        None => ctx.emit(EventKind::Manager(e)),
+        Some(at) => {
+            let ev = EventKind::Manager(e);
+            log::event_line(&ev);
+            ctx.store.send_at(Record::Event(ev), at);
+        }
+    };
     run(Reader::open, || list.get(), emit, ctx.shutdown.clone(), limits::RETRY).await;
     Ok(())
 }
 
 /// Reads until the stop request, then writes the lost count of the open window. `open` connects; a
-/// failed open or an ended connection gets a new try after `retry`.
+/// failed open or an ended connection gets a new try after `retry`. `emit` also gets the time of an event that waited.
 async fn run<B: Bus, Fut: Future<Output = anyhow::Result<B>>>(
     open: impl FnMut() -> Fut,
     ifaces: impl Fn() -> Arc<hot_add::IfaceRoles>,
-    emit: impl FnMut(ManagerEvent),
+    emit: impl FnMut(ManagerEvent, Option<MadeAt>),
     stop: watch::Receiver<bool>,
     retry: Duration,
 ) {
@@ -141,7 +154,7 @@ type Lines = Box<dyn FnMut(String) + Send>;
 async fn run_with_log<B: Bus, Fut: Future<Output = anyhow::Result<B>>>(
     open: impl FnMut() -> Fut,
     ifaces: impl Fn() -> Arc<hot_add::IfaceRoles>,
-    mut emit: impl FnMut(ManagerEvent),
+    mut emit: impl FnMut(ManagerEvent, Option<MadeAt>),
     log: Lines,
     mut stop: watch::Receiver<bool>,
     retry: Duration,
@@ -155,7 +168,7 @@ async fn run_with_log<B: Bus, Fut: Future<Output = anyhow::Result<B>>>(
 async fn read_until_stop<B: Bus, Fut: Future<Output = anyhow::Result<B>>>(
     mut open: impl FnMut() -> Fut,
     ifaces: impl Fn() -> Arc<hot_add::IfaceRoles>,
-    emit: &mut impl FnMut(ManagerEvent),
+    emit: &mut impl FnMut(ManagerEvent, Option<MadeAt>),
     stop: &mut watch::Receiver<bool>,
     retry: Duration,
     st: &mut State,
@@ -168,7 +181,7 @@ async fn read_until_stop<B: Bus, Fut: Future<Output = anyhow::Result<B>>>(
                     return;
                 }
                 info!("D-Bus connection ended, a new try in {} s", retry.as_secs());
-                SOURCES.iter().for_each(|(s, _)| emit(ManagerEvent::new(*s, ManagerChange::Gap)));
+                SOURCES.iter().for_each(|(s, _)| emit(ManagerEvent::new(*s, ManagerChange::Gap), None));
             }
             Some(Err(e)) if !st.no_bus => {
                 info!("D-Bus system bus not read, retry every {} s: {e:#}", retry.as_secs());
@@ -228,12 +241,12 @@ impl State {
     }
 
     /// One `not_seen` for each streak of `source`, and one log line when the streak has a refusal.
-    fn not_seen(&mut self, source: ManagerSource, why: ManagerNotSeen, emit: &mut impl FnMut(ManagerEvent)) {
+    fn not_seen(&mut self, source: ManagerSource, why: ManagerNotSeen, emit: &mut impl FnMut(ManagerEvent, Option<MadeAt>)) {
         if why == ManagerNotSeen::Permission && self.refused.insert(source) {
             (self.log)(refused_text(source));
         }
         if self.not_seen.insert(source) {
-            emit(ManagerEvent::not_seen(source, why));
+            emit(ManagerEvent::not_seen(source, why), None);
         }
     }
 
@@ -242,11 +255,17 @@ impl State {
         self.refused.remove(&source);
     }
 
-    /// Stores `ev` when its share of the source is under the rate bound.
-    fn store(&mut self, ev: ManagerEvent, now: tokio::time::Instant, emit: &mut impl FnMut(ManagerEvent)) {
+    /// Stores `ev` when its share of the source is under the rate bound. `at`: its time, when it waited.
+    fn store(
+        &mut self,
+        ev: ManagerEvent,
+        at: Option<MadeAt>,
+        now: tokio::time::Instant,
+        emit: &mut impl FnMut(ManagerEvent, Option<MadeAt>),
+    ) {
         let who = (ev.source, Share::of(ev.change));
         if self.rate(who, now, emit).take(who.1.bound()) {
-            emit(ev);
+            emit(ev, at);
         }
     }
 
@@ -254,17 +273,18 @@ impl State {
     fn store_named(
         &mut self,
         ev: ManagerEvent,
+        at: Option<MadeAt>,
         name: Result<Option<String>, ()>,
         ifaces: &impl Fn() -> Arc<hot_add::IfaceRoles>,
         now: tokio::time::Instant,
-        emit: &mut impl FnMut(ManagerEvent),
+        emit: &mut impl FnMut(ManagerEvent, Option<MadeAt>),
     ) {
         match name {
             Ok(Some(name)) => {
                 // Only a path of the run is stored (privacy: no other interface name).
                 let role = ifaces().iter().find(|(n, _)| *n == name).map(|(_, r)| *r);
                 if role.is_some() {
-                    self.store(ManagerEvent { iface: Some(name), role, ..ev }, now, emit);
+                    self.store(ManagerEvent { iface: Some(name), role, ..ev }, at, now, emit);
                 }
             }
             Ok(None) => {}
@@ -273,36 +293,36 @@ impl State {
     }
 
     /// The rate of `who` in the window of `now`; the `gap` of a window that ended is given.
-    fn rate(&mut self, who: Who, now: tokio::time::Instant, emit: &mut impl FnMut(ManagerEvent)) -> &mut Rate {
+    fn rate(&mut self, who: Who, now: tokio::time::Instant, emit: &mut impl FnMut(ManagerEvent, Option<MadeAt>)) -> &mut Rate {
         let rate = self.rate.entry(who).or_insert_with(|| Rate::new(now));
         if let Some(lost) = rate.roll(now) {
-            emit(ManagerEvent::gap(who.0, lost));
+            emit(ManagerEvent::gap(who.0, lost), None);
         }
         rate
     }
 
     /// Whether a name lookup for `who` can give an event that is stored, and does not hold the reader again and again.
-    fn may_ask(&mut self, who: Who, now: tokio::time::Instant, emit: &mut impl FnMut(ManagerEvent)) -> bool {
+    fn may_ask(&mut self, who: Who, now: tokio::time::Instant, emit: &mut impl FnMut(ManagerEvent, Option<MadeAt>)) -> bool {
         let rate = self.rate(who, now, emit);
         rate.stored < who.1.bound() && rate.failed_lookups < limits::FAILED_LOOKUPS && rate.lookup_time < limits::LOOKUP_TIME
     }
 
     /// Counts one event of `who` that the task could not store (no device name, or the sender is
     /// not known). It is in the same count as the events over the rate bound: one `gap` line.
-    fn lose(&mut self, who: Who, now: tokio::time::Instant, emit: &mut impl FnMut(ManagerEvent)) {
+    fn lose(&mut self, who: Who, now: tokio::time::Instant, emit: &mut impl FnMut(ManagerEvent, Option<MadeAt>)) {
         self.rate(who, now, emit).lost += 1;
     }
 
     /// At the stop request: one `gap` for each share with a lost count over 0 (also in an open window).
-    fn drain(&mut self, emit: &mut impl FnMut(ManagerEvent)) {
+    fn drain(&mut self, emit: &mut impl FnMut(ManagerEvent, Option<MadeAt>)) {
         let lost = self.rate.iter_mut().map(|((source, _), rate)| (*source, std::mem::take(&mut rate.lost)));
-        lost.filter(|(_, lost)| *lost > 0).for_each(|(source, lost)| emit(ManagerEvent::gap(source, lost)));
+        lost.filter(|(_, lost)| *lost > 0).for_each(|(source, lost)| emit(ManagerEvent::gap(source, lost), None));
     }
 
     /// The `gap` lines of the windows that ended before `now` with events over the bound.
-    fn flush(&mut self, now: tokio::time::Instant, emit: &mut impl FnMut(ManagerEvent)) {
+    fn flush(&mut self, now: tokio::time::Instant, emit: &mut impl FnMut(ManagerEvent, Option<MadeAt>)) {
         let lost = self.rate.iter_mut().filter_map(|((source, _), rate)| Some((*source, rate.roll(now)?)));
-        lost.for_each(|(source, lost)| emit(ManagerEvent::gap(source, lost)));
+        lost.for_each(|(source, lost)| emit(ManagerEvent::gap(source, lost), None));
     }
 }
 
@@ -310,7 +330,7 @@ impl State {
 async fn follow<B: Bus>(
     mut bus: B,
     ifaces: &impl Fn() -> Arc<hot_add::IfaceRoles>,
-    emit: &mut impl FnMut(ManagerEvent),
+    emit: &mut impl FnMut(ManagerEvent, Option<MadeAt>),
     st: &mut State,
     stop: &mut watch::Receiver<bool>,
 ) -> Option<()> {
@@ -369,7 +389,7 @@ async fn check<B: Bus>(
     bus: &B,
     source: ManagerSource,
     st: &mut State,
-    emit: &mut impl FnMut(ManagerEvent),
+    emit: &mut impl FnMut(ManagerEvent, Option<MadeAt>),
     stop: &mut watch::Receiver<bool>,
 ) -> Option<()> {
     match until_stop(stop, bus.health(source)).await? {
@@ -383,22 +403,22 @@ async fn handle<B: Bus>(
     bus: &B,
     sig: Signal,
     ifaces: &impl Fn() -> Arc<hot_add::IfaceRoles>,
-    emit: &mut impl FnMut(ManagerEvent),
+    emit: &mut impl FnMut(ManagerEvent, Option<MadeAt>),
     st: &mut State,
 ) {
-    let now = tokio::time::Instant::now();
+    let (now, at) = (tokio::time::Instant::now(), bus.now());
     match sig {
         Signal::Owner { source, up } => {
             st.names.retain(|((s, _), _), _| *s != source);
             // They are about a device of the program that ended.
-            if st.waiting.front().is_some_and(|(_, ev)| ev.source == source) {
+            if st.waiting.front().is_some_and(|w| w.ev.source == source) {
                 st.lose_waiting(now, emit);
             }
             for (_, rate) in st.rate.iter_mut().filter(|((s, _), _)| *s == source) {
                 (rate.failed_lookups, rate.lookup_time) = (0, Duration::ZERO);
             }
             let change = if up { ManagerChange::ServiceUp } else { ManagerChange::ServiceDown };
-            st.store(ManagerEvent::new(source, change), now, emit);
+            st.store(ManagerEvent::new(source, change), None, now, emit);
             match if up { bus.health(source).await } else { Err(ManagerNotSeen::NotRunning) } {
                 Ok(()) => st.seen(source),
                 Err(why) => st.not_seen(source, why, emit),
@@ -407,11 +427,11 @@ async fn handle<B: Bus>(
         Signal::Device { source, path, codes } => {
             for ev in codes.into_iter().map(|code| event(source, code)) {
                 if Share::of(ev.change) == Share::Connect {
-                    st.wait(path.clone(), ev, now, emit);
+                    st.wait(Waits { path: path.clone(), ev, at }, now, emit);
                     continue;
                 }
                 let name = names::device_name(bus, source, &path, now, emit, st).await;
-                st.store_named(ev, name, ifaces, now, emit);
+                st.store_named(ev, None, name, ifaces, now, emit);
             }
         }
     }

@@ -4,9 +4,17 @@
 use super::*;
 use std::collections::VecDeque;
 
-/// The `connect_status` events without a name yet, oldest first, each with the path of its device. At most one
-/// lookup runs, and it is for the first one. Only wpa_supplicant sends such events.
-pub(super) type Waiting = VecDeque<(String, ManagerEvent)>;
+/// The `connect_status` events without a name yet, oldest first. At most one lookup runs, and it is for the first
+/// one. Only wpa_supplicant sends such events.
+pub(super) type Waiting = VecDeque<Waits>;
+
+/// An event that waits for the name of the device at `path`.
+pub(super) struct Waits {
+    pub(super) path: String,
+    pub(super) ev: ManagerEvent,
+    /// When the reader took its signal.
+    pub(super) at: MadeAt,
+}
 
 /// The answer of a source for a device path.
 pub(super) struct Name {
@@ -60,7 +68,7 @@ pub(super) async fn device_name<B: Bus>(
     source: ManagerSource,
     path: &str,
     now: tokio::time::Instant,
-    emit: &mut impl FnMut(ManagerEvent),
+    emit: &mut impl FnMut(ManagerEvent, Option<MadeAt>),
     st: &mut State,
 ) -> Result<Option<String>, ()> {
     let who = (source, Share::Codes);
@@ -82,7 +90,7 @@ fn keep<B: Bus>(
     path: &str,
     at: tokio::time::Instant,
     answer: anyhow::Result<Option<String>>,
-    emit: &mut impl FnMut(ManagerEvent),
+    emit: &mut impl FnMut(ManagerEvent, Option<MadeAt>),
     st: &mut State,
 ) -> Result<Option<String>, ()> {
     let rate = st.rate(who, at, emit);
@@ -109,21 +117,21 @@ pub(super) fn next_lookup<B: Bus>(
     bus: &B,
     ifaces: &impl Fn() -> Arc<hot_add::IfaceRoles>,
     now: tokio::time::Instant,
-    emit: &mut impl FnMut(ManagerEvent),
+    emit: &mut impl FnMut(ManagerEvent, Option<MadeAt>),
     st: &mut State,
 ) -> Option<(ManagerSource, String)> {
-    while let Some((path, ev)) = st.waiting.pop_front() {
+    while let Some(Waits { path, ev, at }) = st.waiting.pop_front() {
         let who = (ev.source, Share::Connect);
         let name = match current(bus, who, &path, now, st) {
             Some(name) => Ok(name),
             None if st.may_ask(who, now, emit) => {
                 let ask = (ev.source, path.clone());
-                st.waiting.push_front((path, ev));
+                st.waiting.push_front(Waits { path, ev, at });
                 return Some(ask);
             }
             None => old(bus, who, &path, st),
         };
-        st.store_named(ev, name, ifaces, now, emit);
+        st.store_named(ev, Some(at), name, ifaces, now, emit);
     }
     None
 }
@@ -135,33 +143,33 @@ pub(super) fn answered<B: Bus>(
     at: tokio::time::Instant,
     answer: anyhow::Result<Option<String>>,
     ifaces: &impl Fn() -> Arc<hot_add::IfaceRoles>,
-    emit: &mut impl FnMut(ManagerEvent),
+    emit: &mut impl FnMut(ManagerEvent, Option<MadeAt>),
     st: &mut State,
 ) {
-    let Some((path, source)) = st.waiting.front().map(|(path, ev)| (path.clone(), ev.source)) else { return };
+    let Some((path, source)) = st.waiting.front().map(|w| (w.path.clone(), w.ev.source)) else { return };
     let name = keep(bus, (source, Share::Connect), &path, at, answer, emit, st);
-    let (same, others) = std::mem::take(&mut st.waiting).into_iter().partition(|(p, _)| *p == path);
+    let (same, others) = std::mem::take(&mut st.waiting).into_iter().partition(|w| w.path == path);
     st.waiting = others;
     let same: Waiting = same;
-    for (_, ev) in same {
-        st.store_named(ev, name.clone(), ifaces, tokio::time::Instant::now(), emit);
+    for Waits { ev, at, .. } in same {
+        st.store_named(ev, Some(at), name.clone(), ifaces, tokio::time::Instant::now(), emit);
     }
 }
 
 impl State {
     /// Adds a `connect_status` that has no name yet. More than one window stores cannot wait: it is counted as lost.
-    pub(super) fn wait(&mut self, path: String, ev: ManagerEvent, now: tokio::time::Instant, emit: &mut impl FnMut(ManagerEvent)) {
+    pub(super) fn wait(&mut self, waits: Waits, now: tokio::time::Instant, emit: &mut impl FnMut(ManagerEvent, Option<MadeAt>)) {
         if self.waiting.len() < limits::CONNECT_PER_WINDOW as usize {
-            self.waiting.push_back((path, ev));
+            self.waiting.push_back(waits);
         } else {
-            self.lose((ev.source, Share::Connect), now, emit);
+            self.lose((waits.ev.source, Share::Connect), now, emit);
         }
     }
 
     /// Counts each waiting event as lost: the connection, the source or the run ended before its name came.
-    pub(super) fn lose_waiting(&mut self, now: tokio::time::Instant, emit: &mut impl FnMut(ManagerEvent)) {
-        for (_, ev) in std::mem::take(&mut self.waiting) {
-            self.lose((ev.source, Share::Connect), now, emit);
+    pub(super) fn lose_waiting(&mut self, now: tokio::time::Instant, emit: &mut impl FnMut(ManagerEvent, Option<MadeAt>)) {
+        for waits in std::mem::take(&mut self.waiting) {
+            self.lose((waits.ev.source, Share::Connect), now, emit);
         }
     }
 }

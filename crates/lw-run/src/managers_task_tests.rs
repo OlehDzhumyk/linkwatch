@@ -64,9 +64,15 @@ struct Script {
     /// The time that each of the next lookups takes; the ones after them take none.
     slow: Rc<RefCell<VecDeque<Duration>>>,
     stop: Rc<watch::Sender<bool>>,
+    /// The start of the run: the zero of [`Script::now`].
+    start: tokio::time::Instant,
 }
 
 impl Bus for Script {
+    fn now(&self) -> MadeAt {
+        // ak-allow(test-wall-clock): the paused clock, no real time until 2027-03-25
+        MadeAt { ts: chrono::DateTime::UNIX_EPOCH, mono_ns: self.start.elapsed().as_nanos() as u64 }
+    }
     async fn next(&mut self) -> Option<anyhow::Result<Received>> {
         loop {
             match self.steps.pop_front() {
@@ -139,22 +145,27 @@ impl Rig {
         self.run_logged(0, steps).await.0
     }
 
-    /// Also the time of each stored event, from the start of the run. Only for a test with `start_paused`.
+    /// Also the time that each stored event has, from the start of the run. Only for a test with `start_paused`.
     async fn run_timed(&self, steps: Vec<Step>) -> Vec<(Duration, ManagerEvent)> {
         let start = tokio::time::Instant::now(); // ak-allow(test-wall-clock): the paused clock, no real time until 2027-03-25
         let mut at = Vec::new();
-        let on_stored = || at.push(start.elapsed()); // ak-allow(test-wall-clock): the paused clock, no real time until 2027-03-25
+        let on_stored = |made: Option<MadeAt>| at.push(made.map_or_else(|| start.elapsed(), |m| Duration::from_nanos(m.mono_ns))); // ak-allow(test-wall-clock): the paused clock, no real time until 2027-03-25
         let (stored, _) = self.run_with(0, steps, on_stored).await;
         at.into_iter().zip(stored).collect()
     }
 
     /// The same after `no_bus` failed tries to connect; also returns the lines for the log.
     async fn run_logged(&self, no_bus: u32, steps: Vec<Step>) -> (Vec<ManagerEvent>, Vec<String>) {
-        self.run_with(no_bus, steps, || {}).await
+        self.run_with(no_bus, steps, |_| {}).await
     }
 
-    /// Calls `on_stored` at each stored event.
-    async fn run_with(&self, mut no_bus: u32, steps: Vec<Step>, mut on_stored: impl FnMut()) -> (Vec<ManagerEvent>, Vec<String>) {
+    /// Calls `on_stored` at each stored event, with the time of one that waited.
+    async fn run_with(
+        &self,
+        mut no_bus: u32,
+        steps: Vec<Step>,
+        mut on_stored: impl FnMut(Option<MadeAt>),
+    ) -> (Vec<ManagerEvent>, Vec<String>) {
         let (tx, rx) = watch::channel(false);
         let stop = Rc::new(tx);
         let mut script = Some(Script {
@@ -165,6 +176,7 @@ impl Rig {
             fail: self.fail.clone(),
             slow: self.slow.clone(),
             stop: stop.clone(),
+            start: tokio::time::Instant::now(), // ak-allow(test-wall-clock): only differences are read until 2027-03-25
         });
         let open = || {
             let s = if no_bus == 0 { script.take() } else { None };
@@ -175,8 +187,8 @@ impl Rig {
         let lines = Arc::new(std::sync::Mutex::new(Vec::new()));
         let log = lines.clone();
         let log = Box::new(move |line| log.lock().unwrap().push(line));
-        let emit = |e| {
-            on_stored();
+        let emit = |e, at| {
+            on_stored(at);
             stored.push(e);
         };
         run_with_log(open, || self.list.get(), emit, log, rx, Duration::ZERO).await;
@@ -252,7 +264,7 @@ async fn no_bus_is_one_not_seen_for_each_source_and_a_new_try_each_pause() {
     };
     let mut stored = Vec::new();
     let list = hot_add::IfaceList::default();
-    run(open, || list.get(), |e| stored.push(e), rx, Duration::from_secs(60)).await;
+    run(open, || list.get(), |e, _| stored.push(e), rx, Duration::from_secs(60)).await;
     assert_eq!(tries.get(), 4, "a new try each pause; the run goes on");
     let want: Vec<_> = SOURCES.iter().map(|(s, _)| ManagerEvent::not_seen(*s, ManagerNotSeen::NoBus)).collect();
     assert_eq!(stored, want, "one entry for each source, not one each try; never a state");
@@ -689,12 +701,13 @@ async fn a_connection_that_ends_is_a_gap_for_each_source_and_a_new_connection() 
             fail: Rc::default(),
             slow: Rc::default(),
             stop: stop.clone(),
+            start: tokio::time::Instant::now(), // ak-allow(test-wall-clock): only differences are read until 2027-03-25
         };
         async { Ok(s) }
     };
     let mut stored = Vec::new();
     let list = hot_add::IfaceList::default();
-    run(open, || list.get(), |e| stored.push(e), rx, Duration::from_secs(60)).await;
+    run(open, || list.get(), |e, _| stored.push(e), rx, Duration::from_secs(60)).await;
     assert_eq!(opens.get(), 2);
     let want: Vec<_> = SOURCES.iter().map(|(s, _)| ManagerEvent::new(*s, ManagerChange::Gap)).collect();
     assert_eq!(stored, want);
@@ -725,5 +738,5 @@ async fn the_stop_request_ends_a_bus_call_that_hangs() {
         async move { b.ok_or_else(|| anyhow::anyhow!("one connection only")) }
     };
     // The paused clock moves on only when every task waits: a run that does not end fails here.
-    tokio::time::timeout(Duration::from_secs(10), run(open, || list.get(), |_| {}, rx, Duration::from_secs(60))).await.unwrap();
+    tokio::time::timeout(Duration::from_secs(10), run(open, || list.get(), |_, _| {}, rx, Duration::from_secs(60))).await.unwrap();
 }
