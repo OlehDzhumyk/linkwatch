@@ -49,7 +49,7 @@ The common defect is a fix on one path only. Say which applied:
   `src/web/ui/src/locale_en.ts` and `locale_uk.ts` (natural Ukrainian, never Russian).
 - **API types**: `cargo test` generates `src/web/ui/src/api/`; commit it.
   UI: from the repo root `npm ci --ignore-scripts && npm run check && npm run build`; commit `dist`.
-- **Stored values**: a new field of a session has its row in `crates/lw-model/src/catalogue/`; a test names a missing one.
+- **Stored values**: a new field has a row in `crates/lw-model/src/catalogue/`.
 - **Features**: `--no-default-features` still passes.
 - **Docs**: CHANGELOG `Unreleased`; a new decision gets an ADR.
 
