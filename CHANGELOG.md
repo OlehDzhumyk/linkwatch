@@ -178,6 +178,7 @@ All notable changes to `linkwatch` are documented in this file.
 
 ### Internal
 
+- **Each stored value has a row in one catalogue (task 0864):** `crates/lw-model/src/catalogue/` says for each value of a session its kind, unit, base, period, form of "not read" and first reader. A new field without a row fails a test that names it. No stored data changes.
 - **The tests of the running web server hold their port from the start (task 0828):** a port that was free on `127.0.0.1` can be taken on `0.0.0.0`. Then the web server did not start, and a CI run was red by chance. The test of the commands now also waits until the web server answers, and its data folder is in memory: a slow disk does not make a command fail.
 - **The tests make each `Sample` from one base value (task 0184):** `lw_model::test_util::base_sample`, behind the feature `test-util`, replaces 44 literals that named every field, in 41 files. A new field of a sample now needs one value for the tests. Product code and the test of the stored format still name every field, so a new field stops the build there. A release build has no `test-util`. No change of behaviour.
 - **A new field stops the build until the guest view and the evidence bundle decide it (task 0751):** both rule sets name every field of a record and of an event. Before, the bundle copied each new number of a record and dropped a new event kind without a word. In the power save map of a host line (`wifi_power_save`), both keep only the keys that hold no address, MAC or network name.
