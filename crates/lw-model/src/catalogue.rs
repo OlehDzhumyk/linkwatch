@@ -151,7 +151,10 @@ pub enum Since {
 pub enum Hold {
     /// Until the next read, one [`Period`] later. No record stores a change between two reads.
     NextRead,
-    /// Until the next line with the field: it is written only when it changed.
+    /// Until the next event of the same kind and path, at the latest to the end of the run: a new run does not always write
+    /// its first state. Only for a value that its writer compares before it writes, so that a change of this value alone
+    /// gives an event. A value that is written only together with another change is a [`Kind::Event`], and a comment at its
+    /// row says so.
     NextChange,
     /// For the run: it is written one time, and no later line corrects it.
     Run,

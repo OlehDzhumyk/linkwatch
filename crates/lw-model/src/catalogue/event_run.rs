@@ -40,8 +40,9 @@ const NOTE: Source = Source {
 const ALERT: Source = Source {
     scope: Scope::Host,
     period: Period::Rule(
-        "by the kind: each intervals.host_s (CPU, memory, heat, power, VPN), each tick (a new interface index), each round of the \
-         Wi-Fi poll (a restart of the driver), when the kernel sends a message, and with a journal entry",
+        "by the kind: each intervals.host_s (CPU, memory, heat, power, VPN, clock sync, Wi-Fi power save), each tick (a new interface \
+         index), each round of the Wi-Fi poll (a restart of the driver; the crash dumps at most each 2 s), when the kernel sends a \
+         message, and with a journal entry",
     ),
     reader: "lw-sense: host.rs, host/edges.rs, link.rs, reset_watch.rs, sentinels/listener.rs, journal/facts.rs",
     platforms: Platforms::Linux,

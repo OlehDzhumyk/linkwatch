@@ -198,7 +198,7 @@ pub(super) const PROBE_ROWS: &[Row] = &[
     row("event.path_trace.duration_ms", K::Probe, U::Milliseconds, B::None, NEVER, NONE, &TRACE),
     // Absent: no socket error.
     row("event.path_trace.error", K::Probe, U::Word, B::None, NOT_HERE, NONE, &TRACE),
-    // Empty: a cancel or an error before the first packet.
+    // Empty: a cancel before the first packet. An error at the first packet gives a hop with `sent` 1.
     row("event.path_trace.hops", K::List, U::None, B::None, &[N::EmptyList], NONE, &TRACE),
     row("event.path_trace.hops[].ttl", K::Key, U::Number, B::None, NEVER, NONE, &TRACE),
     row("event.path_trace.hops[].class", K::Probe, U::Word, B::None, NEVER, NONE, &TRACE),
