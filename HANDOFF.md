@@ -3,13 +3,13 @@
 <!-- Read at the start of every session. Rewrite at the end of each wave, then run `ak handoff check`
      in the main checkout. Max 80 lines, 6000 bytes. No history: git, task files, CHANGELOG. -->
 
-Updated: 2026-12-25 by coordinator thread 14 (clean-up of tasks, reviews and documents; 0856 merged; 0684 runs)
+Updated: 2026-12-26 by coordinator thread 14 (wave closed: 0856 and 0684 merged; clean-up of tasks and reviews)
 
 ## 1. State
-- Last full CI green: 22c4dec5. After it: 0856 (documents) and task files, merged with `--no-ci`, not pushed — last release: v1.1.1
-- The coordinator writes no code. TWO code-writing workers at a time (owner 2026-12-25): one on collectors, one on small independent tasks, no shared files; a round 2 counts too; reviewers may run beside. Opus 5.6 for both.
+- No worker runs. Last full CI green: 22c4dec5; the full CI of this wave runs now — last release: v1.1.1
+- The coordinator writes no code. TWO code-writing workers at a time (owner 2026-12-25): one on collectors, one on small independent tasks; a round 2 counts too. Opus 5.6 for both.
 - Rules for tests, merges, reviews and models: `docs/process/coordinator.md`. Neon has no quota: an Opus reviewer takes its place.
-- Owner 2026-12-24 and 2026-12-25: work until the backlog is empty; accepted specs may start in the order of section 3; the coordinator may run `ak self-update`.
+- Owner 2026-12-24 and 2026-12-25: work until the backlog is empty; the coordinator may run `ak self-update`.
 - NOT without the owner's word: tag, release, lab update, recording, deploy, GitHub setting, `maintain` pass.
 - Context hook (`.claude/hooks/coordinator-context.py`): at the 200k warning finish the wave, write this file, and ask the owner for a new thread. A worker that changes tests in `src/cli` also checks macOS and Windows (`cargo check` lines of `scripts/check-portable.sh`), because only the full CI does it.
 - Direction: collectors, then analysis, web UI last.
@@ -18,20 +18,19 @@ Updated: 2026-12-25 by coordinator thread 14 (clean-up of tasks, reviews and doc
 | Task | Branch | T3 thread | Next action |
 |------|--------|-----------|-------------|
 | Analysis concept (owner 2026-12-25) | – | – | ready to start: the documents are correct (0856 merged), the paths of `.git/briefs/analysis-concept.md` exist. Remove its DRAFT line, then Fable 5.2 (`claude-fable-5-2`, `high`), read-only. It must not see the audit |
-| 0684 CPU, interrupts, own load | `t3/task-0684` | "0684" (child of coordinator thread 14) | last repair with the worker (f1 of `reviews/*-0684-*-r2.md`), no round 3: close by `ak review verify`, merge, full CI, push |
 | 0600 analyzer reads the new signals (paused at 6c438ec1) | `t3/task-0600-1` | "0600" | after the collectors; review r2 has open musts. Plan: `.git/handover/report-0654.md` |
 | Trial of `ak ui` (`docs/ui/`) | `trial/ak-ui-docs` | – | not pushed; keep. Result: `.git/handover/ak-ui-trial-2026-12-25.md`; merge is allowed: 0855 |
 
 CI hosts: `.git/handover/ci-hosts-lan.conf` (sugarlap first, then fox-lab). Lab does not record since 2026-12-22.
 Before a new recording (owner only): lab out of the CI hosts file, `ci-devices.sh off`, CPU pinning back (`.git/handover/lab-cpu-pinning-*`), then enable the service.
-Before a release read each `.git/handover/private-*.md` (0852 can take the router item; the journal item of 2026-12-25 has no task).
+Before a release read each `.git/handover/private-*.md` (router item: 0852; journal item: 0859).
 
 ## 3. Next (ordered)
 `depends` of a task wins. Conflicts between tasks: `docs/design/feature-map.md` section 3.
-0. 0855 (owner: yes; compare the rows with the UI changes since `ccd1d162`), the concept, then 0857 (before 0755).
+0. The concept (section 2) and 0855 (owner: yes, also for its three lines of `.agent-kit.toml`), then 0857 (before 0755).
 1. Collectors: 0763 first (before 0670, 0673), 0844, 0643, 0651, 0669, 0670, 0671, 0673, 0674, 0760 (before 0672), 0762 (before 0686), 0847, 0688, 0692 (before 0682), 0686 (split it: heat and power; cable and bus; L5; L6). 0822 with the first collector that changes IPv6.
    Small: 0699, 0854, 0801, 0831, 0841, 0845, 0850, 0852, 0860, 0859 (before a release), 0858.
-   Then one recording of 7 days on lab (0755); the owner names the day. 0675 is off by default and does not block it.
+   Then one recording of 7 days on lab (0755); the owner names the day.
 2. Analysis (not before the concept): 0784, 0787, 0703, 0769, 0799, 0821, 0823, 0835.
 3. Export for an AI (0820): postponed until the collectors are done. 0703 before 0632. 0701 before 0644 and before an analysis reads `adapter_at`.
 4. macOS: 0756, 0757, 0761, then 0678, 0679 after 0632, then 0689. CVE: 0705, 0620, 0621.
@@ -52,13 +51,13 @@ Before a release read each `.git/handover/private-*.md` (0852 can take the route
 - `macos.yml` runs at 01:23 UTC, not for each push. A red run can mean "no runner": read the job `result`.
 - A change of a check configuration (`.config/nextest.toml`, `_typos.toml`) in a branch needs the yes of the owner, each time.
 - `ak merge` needs a clean main checkout; do not commit while it runs. With CI: first `set -a; . .git/handover/ci-host.txt; set +a`, then `FULL=1 AK_CI_PASS_ENV=FULL caffeinate -is ak merge ...`.
-- Report line 3 is `BRANCH: <name> (head ...)`: no comma after the name. A brief has `Files you own:` (backticked paths only) and `Base:`.
+- Report line 3 is `BRANCH: <name> (head ...)`: no comma after the name. A brief has `Files you own:`, `Adjacent files:` (both: backticked paths only) and `Base:`; test it with `ak merge --lint`.
 - Owner-only files: `.agent-kit.toml`, `ci/remote.conf`, `ci/Containerfile`, `scripts/ci.sh`, `.github/workflows`.
-- Held branches, do not merge or delete: `t3/w8-tick`, `t3/task-0340-on-base`, `t3/task-0320`. Unmerged, owner decides: `t3/ed7720a7` (uncommitted test edits). The 11 deleted ones: `.git/handover/cleanup-2026-12-25.bundle`.
+- Held branches, do not merge or delete: `t3/w8-tick`, `t3/task-0340-on-base`, `t3/task-0320`. Unmerged, owner decides: `t3/ed7720a7` (uncommitted test edits). Deleted ones: `.git/handover/cleanup-2026-12-25.bundle`.
 - The safety check of Claude Code blocks a bulk removal of worktrees: give the owner a list and the command.
 
 ## 6. Pending
-- Trial: end-of-wave check, wave 0 of 3, lines found 0, true 0. Method and report target: `.git/handover/trial-end-of-wave-check.md`.
+- Trial: end-of-wave check, wave 1 of 3, lines found 10, true 10. Method and report target: `.git/handover/trial-end-of-wave-check.md`.
 - Before 0755: a real check of 0668 on a device (ICMP error on a ping socket, sleep, load); the CI container cannot do it. 
 - When neon has quota: one cumulative review of the risky changes since 2026-12-19.
 - Briefs ready (`@BASE@` to fill) in `.git/briefs/`: 0643, 0678, 0691, 0692, 0693, 0784.

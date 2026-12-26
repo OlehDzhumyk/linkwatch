@@ -288,7 +288,7 @@ Instead of relying solely on coarse 10-second CPU averages or static boot-time c
 - **What linkwatch sees:** late ticks if the guest clock goes on. If it stands still: only a clock step after it. Stolen time counts as CPU use of the guest (`parse_proc_stat`).
 - **Right answer:** host.
 - **Plausible wrong answer:** network, or "this computer has too much work" when another machine has it.
-- **State:** late ticks **proved** (H1); stolen time as a separate value **not built**. The clocks in a pause were not checked.
+- **State:** late ticks **proved** (H1); stolen time is stored as `cpu_steal_pct` (0684), and no analysis reads it. The clocks in a pause were not checked.
 
 ### H37. A Container or Virtual Machine behind a Virtual Bridge
 - **What happens:** linkwatch runs in a container with its own network, or in a machine with NAT.

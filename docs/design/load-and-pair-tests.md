@@ -342,7 +342,7 @@ Between steps 4 and 7 the screen prints rows 7 to 10 as "Cannot tell". ADR: "two
 | Item | Answer |
 |---|---|
 | Calibration | The test does not calibrate a signal. `calibrate --pair` stays for that. The limits of 5.1 come from 0713 |
-| **Linux** | TCP values with sender limits [L1]. Busiest core: 0684. Cable speed: read today. Retries: by driver. Smallest kernel for the sender limits: not checked; a short answer of the kernel is "not read" |
+| **Linux** | TCP values with sender limits [L1]. Busiest core: read today (0684). Cable speed: read today. Retries: by driver. Smallest kernel for the sender limits: not checked; a short answer of the kernel is "not read" |
 | **macOS** | After 0678 (bind and link; today each bind fails: `lw-sense/src/probe/bind_other.rs`). Outgoing local connections need a permission, which a tool in Terminal and a launchd daemon get automatically [L12]. Repeated bytes and window are in `tcp_connection_info` (header read; not run). No time share of a closed window: the loopback number replaces it. Busiest core: V78 of the inventory, not built |
 | **Windows** | Later, no machine exists. `TCP_INFO_v1` has the sender limits (`SndLimTimeRwin`) from build 20348 on; `v0` does not [L13]. Ping gives whole ms, so a rise of 5 ms is at the edge. Busiest core: not checked |
 | Second device | Necessary. Its limits and facts are in the result. One without a running and paired linkwatch cannot take part |

@@ -9,7 +9,7 @@ Dropped task ids in this file: 0653 is now 0685 (L4, built; its rest is in 0847)
 
 **The main results**
 
-1. Linux gives many more values with no new right and no new packet. Built since the audit: the counters of the IP, UDP and TCP layers (0683), and the traffic counts of the Wi-Fi station (0685). The largest holes now: the neighbour table (0682), the interrupts (0684), and the error kinds of the cable (0686).
+1. Linux gives many more values with no new right and no new packet. Built since the audit: the counters of the IP, UDP and TCP layers (0683), the interrupts and the busiest CPU (0684), and the traffic counts of the Wi-Fi station (0685). The largest holes now: the neighbour table (0682), and the error kinds of the cable (0686).
 2. Two stored values had no base. They have one now: `tcp_retrans` has `tcp_out_segs`, and `tx_retries` has `tx_packets`. A session of an older version has no base.
 3. `check` reads ten kinds of values that a session does not store (section 4).
 4. Eight old refusals change (section 5). Their reasons were "only some drivers", "rare", "no reader" or "too many bytes". The owner does not accept the first three. The last one goes away when a zero is not stored.
@@ -250,19 +250,19 @@ Dropped task ids in this file: 0653 is now 0685 (L4, built; its rest is in 0847)
 | Value | Linux | macOS | Windows |
 |---|---|---|---|
 | Load of all CPUs, load average | collected `cpu_pct`, `load1` (`m/observer_samples.rs`) | planned 0679 M5 | planned 0681 W8 |
-| Load of the busiest CPU; interrupt, waiting and stolen time | planned 0684 V20 | planned 0689 V78 (no interrupt time) | missing, no document |
+| Load of the busiest CPU; interrupt, waiting and stolen time | collected `cpu_busiest_pct`, `cpu_irq_pct`, `cpu_softirq_pct`, `cpu_iowait_pct`, `cpu_steal_pct` (`m/cpu_counters.rs`) | planned 0689 V78 (no interrupt time) | missing, no document |
 | Time in which programs waited for the CPU (PSI) | collected `cpu_stall_us` (`m/run_counters.rs`) | impossible: no public header found | missing, no document |
 | PSI `full`; packets that the CPU left for later (`time_squeeze`) | collected `cpu_full_stall_us`, `io_full_stall_us`, `memory_full_stall_us`, `softnet_time_squeeze` (`m/run_counters.rs`) | impossible: no public header found | missing, no document |
 | Packets that the CPU queue dropped | collected `softnet_dropped` (`m/run_counters.rs`) | planned 0689 V71 (buffers only) | missing, no document |
-| Network work for each CPU (soft interrupts) | planned 0684 V21 | impossible: no public header found | missing, no document |
-| Interrupts of the adapter, and on which CPU | planned 0684 V22 | impossible: no public header found | missing, no document |
-| Programs that wait for a CPU | planned 0684 V23 | planned 0689 V78 | missing, no document |
+| Network work for each CPU (soft interrupts) | collected `net_softirqs`, `net_softirqs_busiest_pct` (`m/cpu_counters.rs`): sum and busiest CPU only | impossible: no public header found | missing, no document |
+| Interrupts of the adapter, and on which CPU | collected `count`, `busiest_cpu`, `busiest_pct` of `LinkInterrupts` (`m/cpu_counters.rs`) | impossible: no public header found | missing, no document |
+| Programs that wait for a CPU | collected `procs_running` (`m/cpu_counters.rs`) | planned 0689 V78 | missing, no document |
 | Clock rate, now and largest | collected `cpu_khz`, `cpu_max_khz` (`m/run_counters.rs`) | impossible: no public header found | planned 0681 W8 (`MhzLimit`) |
-| Rule for the clock rate; deepest sleep of the CPU | planned 0684 V24 | impossible: no public header found | missing, no document |
+| Rule for the clock rate; deepest sleep of the CPU | collected `cpu_governor`, `cpu_idle_exit_us` (`m/cpu_counters.rs`) | impossible: no public header found | missing, no document |
 | CPU slowed down by heat | collected `core_throttles`, `package_throttles` (`m/run_counters.rs`) | planned 0679 M5 | planned 0681 W8 |
-| linkwatch itself: CPU time, time in the queue | planned 0684 V25 | planned 0689 V78 | missing, no document |
+| linkwatch itself: CPU time, time in the queue | collected `own_cpu_ms`, `own_cpu_wait_us`, `own_forced_switches` (`m/cpu_counters.rs`) | planned 0689 V78 | missing, no document |
 | A tick came late | collected `overrun` (`model.rs`) | planned 0678 | planned 0680 |
-| This is a virtual machine | planned 0684 V27 | missing: no open task for a Mac (0684 is for Linux) | missing: no open task for Windows (0684 is for Linux) |
+| This is a virtual machine | collected `virtual_machine` (`m/run_counters.rs`) | missing: no open task for a Mac (0684 is for Linux) | missing: no open task for Windows (0684 is for Linux) |
 
 ### 2.12 Memory
 
@@ -271,9 +271,9 @@ Dropped task ids in this file: 0653 is now 0685 (L4, built; its rest is in 0847)
 | Used and free memory | collected `mem_used_pct`, `mem_avail_mb` (`m/observer_samples.rs`) | planned 0679 M5 | planned 0681 W8 |
 | Pressure on the memory | collected `memory_stall_us` (`m/run_counters.rs`) | planned 0679 M5 | planned 0681 W8 |
 | Pages to and from the swap | collected `swap_in`, `swap_out` (`m/run_counters.rs`) | planned 0679 M5 | missing, no document |
-| Swap used and total | planned 0684 V26 | planned 0689 V78 | missing, no document |
+| Swap used and total | collected `swap_used_kb`, `swap_total_kb` (`m/cpu_counters.rs`) | planned 0689 V78 | missing, no document |
 | The kernel stopped a program (no memory) | collected `oom_kills` (`m/run_counters.rs`) | impossible: no public header found | missing, no document |
-| linkwatch itself: memory | planned 0684 V25 | planned 0689 V78 | missing, no document |
+| linkwatch itself: memory | collected `own_rss_kb` (`m/cpu_counters.rs`) | planned 0689 V78 | missing, no document |
 | Memory errors (ECC) | refused: out of scope; absent on the lab | refused: out of scope | refused: out of scope |
 
 ### 2.13 Disk
@@ -285,8 +285,8 @@ A slow disk can delay the records. It cannot change the network. So this group i
 | Free space | collected `disk_free_bytes` (`m/observer_samples.rs`) | planned 0689 V80 | missing, no document |
 | The disk is almost full: records can stop | collected `DiskPressure` (`m/event_kind.rs`) | planned 0689 V80 | missing, no document |
 | Time in which programs waited for the disk (PSI) | collected `io_stall_us` (`m/run_counters.rs`) | impossible: no public header found | missing, no document |
-| Waiting time of the disk with the session | planned 0684 V28 | planned 0689 V80 | missing, no document |
-| Errors of the file system | planned 0684 V28 | impossible: no public header found | missing, no document |
+| Waiting time of the disk with the session | collected `disk_read_ms`, `disk_write_ms` (`m/cpu_counters.rs`) | planned 0689 V80 | missing, no document |
+| Errors of the file system | collected `fs_errors` (`m/cpu_counters.rs`) (ext4) | impossible: no public header found | missing, no document |
 | Health of the disk (SMART, NVMe) | refused: administrator, and out of scope | refused: as Linux | refused: as Linux |
 
 ### 2.14 Power
@@ -346,8 +346,8 @@ Rows: 213. A cell with two states counts as its first one. "Root only" counts as
 
 | | Linux | macOS | Windows |
 |---|---|---|---|
-| collected | 127 | 0 | 0 |
-| planned | 71 | 127 | 55 |
+| collected | 138 | 0 | 0 |
+| planned | 60 | 127 | 55 |
 | missing | 3 | 9 | 4 |
 | missing, no document | 0 | 0 | 127 |
 | impossible | 1 | 57 | 11 |
@@ -409,7 +409,7 @@ The kernel is one gate. `deploy/linkwatch.service` is the second one. A reader t
 | V18 | TCP settings, one time per run: congestion control, buffer limits, ECN. And a count of echo answers with a wrong token (LW A7) | `/proc/sys/net/ipv4/tcp_*` [K4]; own socket | none | one time; free | ~0 | None | XS | built (settings 0683, answers 0668) |
 | V19 | Packets sent; multicast and broadcast received; count of multicast groups; version of the querier | `statistics/tx_packets`, `multicast` [K10]; `/proc/net/igmp` [K11]; `IpExt` | none | 46 µs (lab) and 2 files | 0.6 MB | A count. Raw: a group address can show which program or device type is there | S | built (0683) |
 
-### 3.3 Linux: CPU, interrupts, linkwatch itself → 0684
+### 3.3 Linux: CPU, interrupts, linkwatch itself → 0684 (built; the firmware half of V27 → 0686)
 
 | # | Value | Source | Right | Load | Bytes per day | Private data; what the raw form adds | Size | State |
 |---|---|---|---|---|---|---|---|---|
@@ -593,7 +593,7 @@ A script made these reads. A Rust reader is not slower.
 |---|---|---|---|---|---|
 | [0682](../../tasks/0682-linux-neighbours-routes-counts.md) | open | Neighbours, routes, address facts | V1–V8 | M | 0667, 0670, 0671, 0692 |
 | [0683](../../tasks/0683-linux-packet-counters.md) | **done**; V17 moved to 0844 | Packet counters of the host | V10–V19 without V17 | M | 0677 |
-| [0684](../../tasks/0684-linux-cpu-interrupts-self.md) | open | CPU, interrupts, linkwatch itself, virtual machine | V20–V28 | M | 0683 |
+| [0684](../../tasks/0684-linux-cpu-interrupts-self.md) | done | CPU, interrupts, linkwatch itself, virtual machine | V20–V28 | M | 0683 |
 | [0685](../../tasks/0685-wifi-station-radio-bluetooth.md) | **done** for V30 to V36; the rest is 0847 | Station | V30–V36 | M | – |
 | [0844](../../tasks/0844-packets-that-our-own-probe-sockets-lost.md) | open | Packets that our own sockets lost | V17 | S | 0683 |
 | [0847](../../tasks/0847-linux-radio-rules-other-interfaces-bluetooth.md) | open | Radio rules, other interfaces, Bluetooth | V37–V40 | M | 0685 |
@@ -602,7 +602,7 @@ A script made these reads. A Rust reader is not slower.
 | [0688](../../tasks/0688-clock-log-host-dns.md) | open | Clock, log templates, DNS of the host | V60–V65 | M | 0667, 0672 |
 | [0689](../../tasks/0689-macos-more-counters.md) | open | macOS: counters and portable readers | V70–V85 without V72, V82 | M | 0679, 0687, 0757 |
 
-Small values for open tasks: V72 and V82 to 0757, V27 to 0684 and 0686, the proxy of V63 to 0674. The answers of V18 are built (0668).
+Small values for open tasks: V72 and V82 to 0757, the firmware half of V27 to 0686, the proxy of V63 to 0674. The answers of V18 are built (0668).
 **Order:** the base came first: 0667, 0683 and 0685 are done. The order of the open tasks is in `HANDOFF.md`.
 
 ## 9. Sources (read 2026-12-22)

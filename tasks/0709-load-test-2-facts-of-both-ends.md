@@ -17,7 +17,7 @@ Specification: sections 4.2, 5.1 and 9.3 of that document.
 ## Done when
 
 - [ ] Each end gives its facts for the idle part and for each direction: connection kind, link speed, busiest core, late timer, loopback speed, delay to the router (5 per second), repeated bytes, time with a closed receiver window.
-- [ ] A value that was not read is a missing field and has its name in a list. Test: a system without a busiest core gives no `core_max_pct`, not 0, and "not read" names it. This is the normal state until 0684 is merged.
+- [ ] A value that was not read is a missing field and has its name in a list. Test: a system without a busiest core gives no `core_max_pct`, not 0, and "not read" names it. 0684 is merged: the source of the value on Linux is `cpu_busiest_pct`.
 - [ ] Test: a receiver that reads slowly is seen as the limit by its own facts. The mean CPU of all cores stays low in this test, so a rule on the mean fails it.
 - [ ] The delay code and the timer code of `calibrate` are used, not copied.
 - [ ] The facts of the other end have no address, no host name, no interface name and no Wi-Fi name (test on the bytes that are sent).

@@ -268,7 +268,7 @@ Record: found (yes or no), correct part, false outages, "not known" where it is 
 
 | Step | Content | Files | Waits for |
 |---|---|---|---|
-| 1 | The missing parts of the masking: speed, new Wi-Fi fields, run number, numbered USB names, closed lists for free strings, streaming names. ADR 0028 | `crates/lw-store/src/evidence/redact*`, `docs/adr/0028-*` | 0751, 0702 |
+| 1 | The missing parts of the masking: speed, new Wi-Fi fields, run number, numbered USB names, closed lists for free strings, streaming names. ADR 0028 | `crates/lw-store/src/evidence/redact*`, `docs/adr/0028-*` | 0751, 0701 |
 | 2 | The field table and its 3 tests | `crates/lw-model/src/fields/**`, a test in `crates/lw-store/src/` | Nothing. Test 2 waits for step 1 |
 | 3 | The full export: tables, summaries, outages, entry text, archive, command, warning | new crate `crates/lw-export/**`, `crates/lw-session/src/export.rs` (reads the range), `src/cli/export.rs`, `src/main.rs`, `testdata/compat/cli.txt`, CHANGELOG, ARCHITECTURE | 1, 2 |
 | 4 | The brief with its size limit, and the check of §10 with 3 new sessions | `crates/lw-export/src/brief/**`, `testdata/golden/export-*` | 3 |
@@ -290,7 +290,7 @@ Hard cases for the workers:
 2. **Format of the full archive.** a) *Recommended:* `.tar.gz` with a small `tar` crate; `flate2` is already here. b) `.zip`: easier on Windows, but a larger dependency. c) A folder: no dependency, but not one file. Reason: linkwatch runs on Linux now. The worker checks the licence and size of the crate first.
 3. **Conclusions of linkwatch.** a) *Recommended:* always a second file next to the first. b) Only with an option. Reason: the raw file stays free of our verdict, and the comparison needs no second run.
 4. **True dates and times.** a) *Recommended:* keep them and warn. b) Move them to an invented date. Reason: the hour of the day is a cause ("each evening"), and a comparison with a provider log needs the true time.
-5. **Order.** a) *Recommended:* step 2 (field table) before the collectors, steps 1, 3 and 4 after 0751 and 0702. b) All after the collectors. Reason: 213 fields have no description today, and each collector adds more.
+5. **Order.** a) *Recommended:* step 2 (field table) before the collectors, steps 1, 3 and 4 after 0751 and 0701. b) All after the collectors. Reason: 213 fields have no description today, and each collector adds more.
 
 ## 13. Not checked
 

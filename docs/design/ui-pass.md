@@ -34,7 +34,7 @@ Default: the smallest place that answers a question of a person. "Tap" means beh
 | Failed Wi-Fi connections (0673) | row | Diagnostics, card "Wi-Fi", with the reason in words | The number of the reason code |
 | HTTP probe (0675) | no | Command line and settings file | It is off by default |
 | Firmware CVE (0620, 0621) | part | Diagnostics, card "Router", after the rows | The model form; the free search; a long hit list |
-| Card and picture of Now (0276) | no | A document and one command | — |
+| Card and picture of Now (0855, 0814) | no | A document and one command | — |
 | Open findings (0537, 0767) | no | Repairs in the present places (step 1) | — |
 | Plan editor | place | Map, button "Edit plan" | Another design |
 
@@ -234,7 +234,7 @@ Each step is useful alone. Steps 1 to 3 wait for no feature. "Files" are under `
 | 7 | Facts of the network in words | s | 3; any of 0668 to 0674 | A row exists only for a built collector; the sign-in line comes and goes with the state | `src/system.ts`, `src/now.ts`, `src/report.ts` |
 | 8 | Devices: question, list, hide, delete | l | 3; 0696, 0697 | All states of the mockup; a guest gets no trace in the page and 403 from the server; the list is gone 60 s after the last good answer | new `src/devices.ts`, `index.html` |
 | 9 | Other meters and the test at home | l | 2; 0711, 0719, 0723; the console is accepted | With no meter the page has no change; the test shows all six results; "Stop" works | new `src/meters.ts`, `src/now.ts` |
-| 10 | Comparison with the pair, and the card of Now | s | 4; 0665, 0276 | The text stands under the signal row in both cases; one command makes the picture of Now from demo data | `src/sessions.ts`, `scripts/ui-demo.mjs` |
+| 10 | Comparison with the pair, and the card of Now | s | 4; 0665 | The text stands under the signal row in both cases; one command makes the picture of Now from demo data | `src/sessions.ts`, `scripts/ui-demo.mjs` |
 
 Order: 1, 2, 3, then each other step when its data exists. Steps 8 and 9 are large: the brief divides each into the read part and the action part.
 

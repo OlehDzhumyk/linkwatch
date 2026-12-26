@@ -30,7 +30,7 @@ Platforms: L = Linux, M = macOS, W = Windows. "2nd" = what a second device with 
 | F5 | DNS: invented answers, interception | lan-and-web 3.4 | 0672 | accepted | 0760, one day of test N | L | – |
 | F6 | Captive portal, metered line, stages of the speed test; an HTTP probe (off) | lan-and-web 4 | 0674, 0675 | accepted | 0675: 0674, 0760 | L | – |
 | F7 | Wi-Fi: kernel notices, airtime, failed connections (Wi-Fi only) | [platform-maximum](platform-maximum.md), inventory | 0649, 0673, 0685 | 0649, 0685 built; 0673 open (the rest of 0685: 0847) | 0673: 0763 | L; M in 0679 | two radios see the same channel |
-| F8 | The own computer: counters, CPU, queues, bus, heat, clock, watchdog | inventory | 0650, 0651, 0677, 0683, 0684, 0686, 0688 | 0650, 0677, 0683 built; 0651, 0684, 0686, 0688 open (the rest of 0683: 0844) | 0686: 0684, 0762 | L; M in 0689 | – |
+| F8 | The own computer: counters, CPU, queues, bus, heat, clock, watchdog | inventory | 0650, 0651, 0677, 0683, 0684, 0686, 0688 | 0650, 0677, 0683, 0684 built; 0651, 0686, 0688 open (the rest of 0683: 0844) | 0686: 0684, 0762 | L; M in 0689 | – |
 | F9 | Cable: speed that both sides offer, energy saving (cable only) | [ethernet](ethernet-telemetry.md) | 0762 (step E3), 0221 (the rest) | 0762 accepted, open; 0221 blocked | 0221: #4 (a bad cable) for E7, and 0762 | L | – |
 | F10 | Router: second NAT, open ports, restart | [router](router-telemetry.md), inventory | 0687; 0233, 0234 | 0687 built; others blocked | a router with OpenWrt | all | – |
 | F11 | A Mac records a session | [facts](platform-facts.md), platform-maximum 4 | 0756, 0757, 0678, 0679, 0689 | accepted, open | 0678: 0632, 0756, 0757, 0761 | M | a second place in the home |
@@ -135,9 +135,8 @@ Common registration files (K9) are no conflict: the second task to merge generat
 | 0670, 0671, 0692 | `crates/lw-sense/src/rtnl_events/` |
 | 0670, 0682 | `crates/lw-sense/src/lease.rs` |
 | 0673, 0847 | the Wi-Fi reader and `crates/lw-run/src/wifi_tasks.rs` |
-| 0684, 0686, 0762 | the run counters (`run_counters.rs` of `lw-model`; `counters_task.rs`) |
+| 0686, 0762 | the run counters (`run_counters.rs` of `lw-model`; `counters_task.rs`) |
 | 0686, 0762 | `crates/lw-sense/src/genl/`; 0651 needs the same generic netlink reader (section 4, row 10) |
-| 0684, 0688 | `crates/lw-sense/src/host/clock.rs` |
 | 0674, 0688 | `crates/lw-sense/src/managers/` |
 | 0678, 0679, 0689, 0760, 0761 | `session_choice.rs`, `next_start.rs`, `target_watch.rs` of `lw-run` |
 
