@@ -1,6 +1,8 @@
 //! Task 0763: a pack for the provider or the landlord is `strict` when the caller names no level.
 //! Each row plants one kind of private value in every place of a session that a pack reads.
 
+mod short_names;
+
 use super::*;
 use crate::model::PathTarget;
 use crate::session::evidence::marks::MarkRow;
@@ -33,9 +35,21 @@ const PLANTS: &[Plant] = &[
 ];
 
 impl Plant {
-    /// A Wi-Fi or point name. A text that linkwatch makes holds none, except the name of a session.
+    /// A name. A text that linkwatch makes holds none, except the name of a session.
     fn is_name(&self) -> bool {
-        self.what.starts_with("Wi-Fi") || self.what.starts_with("point")
+        ["Wi-Fi", "host", "point"].iter().any(|kind| self.what.starts_with(kind))
+    }
+
+    /// The security event of linkwatch that can hold the value (`lw_security`).
+    fn security_event(&self) -> String {
+        let v = self.value;
+        let detail = match self.what.split(' ').next() {
+            Some("Wi-Fi") => format!("evil_twin (wlo1): unknown BSSID 02:00:5e:a1:b2:c3 (ch Some(6), None dBm) advertising our SSID {v:?}"),
+            Some("host") => format!("dns_mismatch (wlo1): DNS 192.0.2.53 returned non-public IP 192.0.2.9 for {v}.example"),
+            Some("point") => "gateway_change (wlo1): default gateway changed from 192.0.2.1 to 192.0.2.2".into(),
+            _ => format!("gateway_change (wlo1): default gateway changed from {v} to {v}"),
+        };
+        format!("01-01 12:00:00 [high] {detail}")
     }
 }
 
@@ -45,7 +59,7 @@ fn planted_session(id: &str, p: &Plant) -> SessionResult {
     let mut ep = mk_ep("wlo1", IfaceRole::Wifi, at, 90, PathState::LanDown, Verdict::WifiProblem, IncidentOrigin::Network, false);
     let line = format!("the log says {v} here");
     ep.context = vec![line.clone()];
-    ep.context_msg = vec![Msg { code: "c_router_log".into(), text: line, ..Default::default() }];
+    ep.context_msg = vec![crate::model::msg!("c_router_log", "router log: {prio} {line}", prio = "critical", line = line)];
     let point = if p.what.starts_with("point") { v } else { "Study" };
     let mut s = mk_session(
         id,
@@ -66,7 +80,7 @@ fn planted_session(id: &str, p: &Plant) -> SessionResult {
         m.targets = vec![PathTarget { iface, role: IfaceRole::Wifi, gateway_ip: None, gateway_mac: None, subnet: None, ssid }];
     }
     s.clock_synced = Some(false); // the comparison says it with the name of the session
-    s.report.security_events = vec![format!("01-01 12:00:00 [high] arp (wlo1): saw {v}")];
+    s.report.security_events = vec![p.security_event()];
     if !p.is_name() {
         let text = format!("The network changed at {v}.");
         s.report.findings_msg.push(Msg { code: "f_network_changed".into(), text, ..Default::default() });
@@ -203,5 +217,5 @@ fn strict_finds_a_name_as_a_person_writes_it_and_keeps_the_words_of_linkwatch() 
     ] {
         assert_eq!(strict.free_text(raw), want, "{raw}");
     }
-    assert_eq!(strict.text("The router did not answer narwhal."), "The router did not answer [host].");
+    assert_eq!(strict.text("The router did not answer."), "The router did not answer.");
 }

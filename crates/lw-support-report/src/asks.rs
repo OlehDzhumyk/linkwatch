@@ -145,8 +145,18 @@ pub(super) fn security_notes(input: &SupportInput<'_>, opts: &SupportOpts, redac
     }
     for s in input.sessions {
         for ev in &s.report.security_events {
-            notes.push(redactor.free_text(ev));
+            notes.push(match dns_name(ev) {
+                Some(name) => redactor.quoting(ev, name),
+                None => redactor.text(ev),
+            });
         }
     }
     notes
+}
+
+/// The domain in a DNS event, the one foreign word in the security events of linkwatch
+/// (`lw_security`): the rest are its own words, addresses, and a Wi-Fi name after "SSID".
+fn dns_name(event: &str) -> Option<&str> {
+    let (_, after) = event.split_once("] dns_mismatch (")?.1.rsplit_once(" for ")?;
+    after.split(' ').next()
 }

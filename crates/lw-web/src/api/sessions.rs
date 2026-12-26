@@ -3,6 +3,7 @@
 
 use super::guest_names::Reader;
 use super::guest_view;
+use super::guest_words;
 use super::index::{index_sessions, report_numbers};
 use super::report::resolve_report_target;
 use super::{
@@ -357,9 +358,24 @@ fn add_pack_evidence(pack: &mut SupportPack, dirs: &[PathBuf], lines: bool, owne
     }
 }
 
+/// The name of several sessions in a download name.
+const MANY: &str = "multi";
+
+/// The part of a download name that tells which session it is: `source` is the session id or
+/// [`MANY`]. The file goes to the reader with its name, and the id holds the name of the point, so
+/// a strict pack has only the time stamp of the id; `session` for a directory that a person named.
+fn file_slug(pack: &SupportPack, source: &str) -> String {
+    let named = match pack.redaction {
+        RedactionLevel::Strict if source != MANY => guest_words::stamp_at(source).unwrap_or_default(),
+        _ => source,
+    };
+    safe_slug(named, "session")
+}
+
 /// The pack in the format of the request. A reader that is not the owner gets the form rule on the
 /// whole text (task 0491); the names of places went before the pack was built (task 0840).
-fn pack_response(pack: &SupportPack, format: SupportFormat, slug: &str, reader: &Reader) -> Response {
+fn pack_response(pack: &SupportPack, format: SupportFormat, source: &str, reader: &Reader) -> Response {
+    let slug = file_slug(pack, source);
     let text = |t: String| guest_view::text_for(t, reader);
     match format {
         SupportFormat::Json => guest_view::json_for(pack, reader),
@@ -402,7 +418,7 @@ pub(super) async fn support_report(
     } else if seen.len() == 1 {
         seen[0].clone()
     } else {
-        "multi".to_string()
+        MANY.to_string()
     };
 
     // Task 0491: the audit names the router and its gateway; a reader that is not the owner gets a
@@ -410,7 +426,6 @@ pub(super) async fn support_report(
     let audit = if role.owner() { st.router_audit.lock().await.clone() } else { None };
     let site = st.site.clone();
     let build = build_permit(&st).await?;
-    let slug = safe_slug(&slug_src, "session");
     blocking_build(&st, build, move || {
         let owner = reader.owner();
         let views = load_sessions(&dirs, &reader)?;
@@ -418,7 +433,7 @@ pub(super) async fn support_report(
         let mut pack = build_pack(&input, &pack_opts);
         add_pack_evidence(&mut pack, &dirs, pack_opts.evidence.lines, owner);
         pack.add_session_marks(&dirs, &views, owner);
-        Ok::<_, anyhow::Error>(pack_response(&pack, format, &slug, &reader))
+        Ok::<_, anyhow::Error>(pack_response(&pack, format, &slug_src, &reader))
     })
     .await?
     .map_err(internal)
