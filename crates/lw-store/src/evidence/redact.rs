@@ -1,6 +1,8 @@
 //! The one copy rule of a bundle (ADR 0018 D5): an allow-list per record type and per `EventKind`.
 //!
-//! The rules of the records are in `redact/records.rs`, the rules of the events in `redact/events.rs`.
+//! `redact/records.rs` names each record type; the rules of its fields are in one file per group
+//! (`redact/sample.rs`, `wifi.rs`, `host.rs`, `counters.rs` with `transport.rs` and `cpu.rs`). The
+//! rules of the events are in `redact/events.rs`.
 //! No text that a person or a log wrote is copied; SSIDs are removed; BSSIDs become `apN` (own AP)
 //! and `nbN` (neighbour) names per bundle; addresses become roles (`self`, `gateway`, `dns_router`,
 //! `lan`, `reserved`, `dns_public`); public trace hops become `pubN` names per bundle (task 0226);
@@ -25,11 +27,15 @@
 //! kind of a newer version (`Unknown`) is copied as `{ts, type}` only.
 
 mod codes;
+mod counters;
 mod cpu;
 mod events;
+mod host;
 mod probe;
 mod records;
+mod sample;
 mod transport;
+mod wifi;
 
 use crate::model::{Audience, Envelope, EventKind, HopClass, Link6, LinkState, Record, alias_mac_names, alias_names, mask_text};
 use chrono::{DateTime, Utc};
