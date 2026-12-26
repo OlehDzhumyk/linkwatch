@@ -48,7 +48,7 @@ const LOST: Kind = K::Counter(Since::ThisTask);
 const NEVER: &[NotRead] = &[N::Never];
 const ABSENT: &[NotRead] = &[N::Absent];
 const FALSE: &[NotRead] = &[N::AbsentFalse];
-/// Linux writes false or 0 for a file that it could not read.
+/// Linux writes false or 0 for a file that it could not read, and `present` is false when the look itself failed.
 const LINK_FALSE: &[NotRead] = &[N::ZeroWritten];
 /// No address is an answer; a failed read of the address looks the same.
 const LINK_ADDRESS: &[NotRead] = &[N::NothingThere, N::Absent];
@@ -89,7 +89,7 @@ pub(super) const LINK_ROWS: &[Row] = &[
     row("event.link_change", K::Event, U::None, B::None, NO_SIGNAL, FACTS, &LINK),
     row("event.link_change.iface", K::Key, U::Name, B::None, NEVER, FACTS, &LINK),
     row("event.link_change.from", K::Group, U::None, B::None, NEVER, FACTS, &LINK),
-    row("event.link_change.from.present", K::Event, U::YesNo, B::None, NEVER, NONE, &LINK),
+    row("event.link_change.from.present", K::Event, U::YesNo, B::None, LINK_FALSE, NONE, &LINK),
     row("event.link_change.from.up", K::Event, U::YesNo, B::None, LINK_FALSE, NONE, &LINK),
     row("event.link_change.from.carrier", K::Event, U::YesNo, B::None, LINK_FALSE, FACTS, &LINK),
     row("event.link_change.from.ipv4", K::Event, U::Address, B::None, LINK_ADDRESS, CONTEXT, &LINK),
@@ -101,7 +101,7 @@ pub(super) const LINK_ROWS: &[Row] = &[
     row("event.link_change.from.gateway6", K::Event, U::Address, B::None, LINK_IPV6, NONE, &LINK),
     row("event.link_change.from.ipv6_dad_failed", K::Event, U::YesNo, B::None, LINK_DAD, NONE, &LINK),
     row("event.link_change.to", K::Group, U::None, B::None, NEVER, FACTS, &LINK),
-    row("event.link_change.to.present", HOLDS, U::YesNo, B::None, NEVER, NONE, &LINK),
+    row("event.link_change.to.present", HOLDS, U::YesNo, B::None, LINK_FALSE, NONE, &LINK),
     row("event.link_change.to.up", HOLDS, U::YesNo, B::None, LINK_FALSE, NONE, &LINK),
     row("event.link_change.to.carrier", HOLDS, U::YesNo, B::None, LINK_FALSE, FACTS, &LINK),
     row("event.link_change.to.ipv4", HOLDS, U::Address, B::None, LINK_ADDRESS, CONTEXT, &LINK),

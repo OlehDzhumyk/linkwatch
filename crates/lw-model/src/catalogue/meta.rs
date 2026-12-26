@@ -68,7 +68,8 @@ pub(super) const LINE_ROWS: &[Row] = &[
     row("unknown", K::Envelope, U::None, B::None, &[N::NothingThere], NONE, &NEWER),
     row("heartbeat", K::Heartbeat, U::None, B::None, &[N::NoLine], NONE, &BEAT),
     // From the start of the session in this process, by the monotonic clock.
-    row("heartbeat.uptime_s", K::Heartbeat, U::Seconds, B::None, NEVER, NONE, &BEAT),
+    // From the clock of `line.mono_ns`: a failed read of it gives 0 here too.
+    row("heartbeat.uptime_s", K::Heartbeat, U::Seconds, B::None, &[N::ZeroWritten], NONE, &BEAT),
     row("heartbeat_file.ts", K::Heartbeat, U::Time, B::None, NEVER, NONE, &BEAT_FILE),
     row("heartbeat_file.boot_id", K::Heartbeat, U::Name, B::None, UNKNOWN, NONE, &BEAT_FILE),
     row("heartbeat_file.mono_ns", K::Heartbeat, U::Nanoseconds, B::None, &[N::ZeroWritten], NONE, &BEAT_FILE),
@@ -89,7 +90,8 @@ pub(super) const META_ROWS: &[Row] = &[
     row("meta.config", K::Meta, U::Json, B::None, NEVER, F::Code("lw-core: analyze/reclassify.rs, classify_cfg"), &META),
     row("meta.host_id", K::Meta, U::Hash, B::None, ABSENT, NONE, &FROM_HOST),
     // The offset at the start of the session.
-    row("meta.tz_offset_s", K::Meta, U::Seconds, B::None, NEVER, F::Code("lw-core: analyze/tz.rs"), &META),
+    // A time zone that could not be read counts as UTC (the crate `chrono`): 0.
+    row("meta.tz_offset_s", K::Meta, U::Seconds, B::None, &[N::ZeroWritten], F::Code("lw-core: analyze/tz.rs"), &META),
     row("meta.clock_synced", K::Meta, U::YesNo, B::None, ABSENT, ACC, &FROM_HOST),
     row("meta.network", K::Meta, U::None, B::None, ABSENT, F::Code("lw-session: acc.rs"), &HOP_AT_START),
     row("meta.network.gateway_ip", K::Meta, U::Address, B::None, ABSENT, FINGERPRINT, &FROM_HOST),

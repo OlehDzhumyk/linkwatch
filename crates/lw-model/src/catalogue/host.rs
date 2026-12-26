@@ -113,8 +113,10 @@ pub(super) const LAN: &[Row] = &[
     row("lan", K::Group, U::None, B::None, &[N::NoLine], LAN_NOTE, &SWEEP),
     row("lan.iface", K::Key, U::Name, B::None, NEVER, NONE, &SWEEP),
     row("lan.prefix_len", LEVEL, U::PrefixBits, B::None, NEVER, NONE, &SWEEP),
+    // The hosts of the subnet that the sweep asked, also those whose echo could not leave the host.
     row("lan.probed", SWEPT, U::Count, B::None, NEVER, NONE, &SWEEP),
-    row("lan.ping_alive", SWEPT, U::Count, B::Field("lan.probed"), NEVER, LAN_NOTE, &SWEEP),
+    // An echo that could not leave the host counts as "no answer": 0 of `lan.probed` can also be a sweep that sent nothing.
+    row("lan.ping_alive", SWEPT, U::Count, B::Field("lan.probed"), &[N::ZeroWritten], LAN_NOTE, &SWEEP),
     row("lan.arp_alive", SWEPT, U::Count, B::Field("lan.probed"), NEVER, LAN_NOTE, &SWEEP),
     row(
         "lan.unique_seen",

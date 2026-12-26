@@ -40,7 +40,7 @@ const NEVER: &[NotRead] = &[N::Never];
 /// A value that is there when its group is there.
 const IN_PROBE: &[NotRead] = &[N::NoGroup];
 const IN_LINK: &[NotRead] = &[N::NoGroup];
-/// Linux writes false or 0 for a file that it could not read.
+/// Linux writes false or 0 for a file that it could not read, and `present` is false when the look itself failed.
 const LINK_FALSE: &[NotRead] = &[N::NoGroup, N::ZeroWritten];
 /// No address is an answer; a failed read of the address looks the same.
 const LINK_ADDRESS: &[NotRead] = &[N::NoGroup, N::NothingThere, N::Absent];
@@ -86,7 +86,7 @@ pub(super) const ROWS: &[Row] = &[
     row("sample.state", STATE, U::Word, B::None, NEVER, INGEST, &CLASSIFIED),
     // The link of the interface.
     row("sample.link", K::Group, U::None, B::None, &[N::Null, N::SignalSet], CLASSIFY, &LINK),
-    row("sample.link.present", STATE, U::YesNo, B::None, IN_LINK, CLASSIFY, &LINK),
+    row("sample.link.present", STATE, U::YesNo, B::None, LINK_FALSE, CLASSIFY, &LINK),
     row("sample.link.up", STATE, U::YesNo, B::None, LINK_FALSE, CLASSIFY, &LINK),
     row("sample.link.carrier", STATE, U::YesNo, B::None, LINK_FALSE, CLASSIFY, &LINK),
     row("sample.link.ipv4", STATE, U::Address, B::None, LINK_ADDRESS, CLASSIFY, &LINK),

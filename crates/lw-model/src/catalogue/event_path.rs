@@ -204,6 +204,7 @@ pub(super) const PROBE_ROWS: &[Row] = &[
     row("event.path_trace.hops[].class", K::Probe, U::Word, B::None, NEVER, NONE, &TRACE),
     // Stored for the classes `isp_hop` and `public` only.
     row("event.path_trace.hops[].addr", K::Probe, U::Address, B::None, NOT_HERE, NONE, &TRACE),
+    // It counts also the echo whose send failed: `event.path_trace.error` has the cause.
     row("event.path_trace.hops[].sent", THIS_TASK, U::Count, B::None, NEVER, NONE, &TRACE),
     row("event.path_trace.hops[].answered", THIS_TASK, U::Count, B::Field("event.path_trace.hops[].sent"), NEVER, NONE, &TRACE),
     // Absent: no answer.

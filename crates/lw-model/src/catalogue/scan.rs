@@ -31,7 +31,9 @@ pub(super) const ROWS: &[Row] = &[
     row("survey.iface", K::Key, U::Name, B::None, &[N::Never], NONE, &SURVEY),
     row("survey.entries", K::List, U::None, B::None, &[N::EmptyList], NONE, &SURVEY),
     row("survey.entries[].freq_mhz", K::Key, U::Mhz, B::None, &[N::Never], NONE, &SURVEY),
-    row("survey.entries[].in_use", LEVEL, U::YesNo, B::None, &[N::Never], NONE, &SURVEY),
+    // Some drivers never set it; then the frequency of the interface marks the entry. When that read fails too, each entry
+    // has false.
+    row("survey.entries[].in_use", LEVEL, U::YesNo, B::None, &[N::ZeroWritten], NONE, &SURVEY),
     row("survey.entries[].noise_dbm", LEVEL, U::Dbm, B::None, OPT, NONE, &SURVEY),
     row("survey.entries[].active_ms", TOTAL, U::Milliseconds, B::None, OPT, NONE, &SURVEY),
     row("survey.entries[].busy_ms", TOTAL, U::Milliseconds, ACTIVE, &[N::Absent, N::SignalSet], NONE, &SURVEY),

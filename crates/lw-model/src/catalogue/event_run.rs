@@ -80,6 +80,8 @@ const EACH_CHECK: Kind = K::Level(Hold::NextRead);
 const FOR_RUN: Kind = K::Level(Hold::Run);
 
 const NEVER: &[NotRead] = &[N::Never];
+/// A failed read gives 0, or counts as nothing.
+const ZERO_WRITTEN: &[NotRead] = &[N::ZeroWritten];
 /// It did not happen, or the event was not written (a crash, a full queue: `event.dropped_records`).
 const NO_EVENT: &[NotRead] = &[N::NothingThere, N::NoLine];
 /// As `NO_EVENT`, and a set can say that the platform does not give it.
@@ -129,7 +131,8 @@ pub(super) const RUN_ROWS: &[Row] = &[
     row("event.verdict_change.host_stalled", K::Event, U::YesNo, B::None, FALSE, CANARY, &VERDICT),
     row("event.clock_jump", K::Event, U::None, B::None, NO_SIGNAL, CONTEXT, &CLOCK),
     row("event.clock_jump.wall_delta_s", K::Event, U::Seconds, B::None, NEVER, CONTEXT, &CLOCK),
-    row("event.clock_jump.mono_delta_s", K::Event, U::Seconds, B::None, NEVER, NONE, &CLOCK),
+    // `lw-clock` gives 0 for a clock that it could not read, and the difference is never below 0.
+    row("event.clock_jump.mono_delta_s", K::Event, U::Seconds, B::None, ZERO_WRITTEN, NONE, &CLOCK),
     row("event.suspend_gap", K::Event, U::None, B::None, NO_SIGNAL, CONTEXT, &CLOCK),
     row("event.suspend_gap.secs", K::Event, U::Seconds, B::None, NEVER, LIMITS, &CLOCK),
     row("event.dropped_records", K::Event, U::None, B::None, NO_EVENT, CONTEXT, &DROPS),
@@ -171,15 +174,24 @@ pub(super) const STORE_ROWS: &[Row] = &[
     // Absent: the clock is not ahead of the data.
     row("event.retention.ahead_days", K::Event, U::Days, B::None, NOT_HERE, AGE_WAITS, &PASS),
     row("event.retention.ahead_at", K::Event, U::Time, B::None, NOT_HERE, AGE_WAITS, &PASS),
-    // A change of this number alone writes no event.
-    row("event.retention.age_backlog_days", K::Event, U::Count, B::None, NEVER, AGE_WAITS, &PASS),
-    // Absent: the data folder is not above its limit.
-    row("event.retention.over_budget_bytes", HOLDS, U::Bytes, B::None, NOT_HERE, F::Code("lw-session: kept.rs, over_budget"), &PASS),
+    // A change of this number alone writes no event. A folder that could not be read counts as no day.
+    row("event.retention.age_backlog_days", K::Event, U::Count, B::None, ZERO_WRITTEN, AGE_WAITS, &PASS),
+    // Absent: the data folder is not above its limit, or it could not be read.
+    row(
+        "event.retention.over_budget_bytes",
+        HOLDS,
+        U::Bytes,
+        B::None,
+        &[N::NothingThere, N::Absent],
+        F::Code("lw-session: kept.rs, over_budget"),
+        &PASS,
+    ),
     row("event.retention.deleted", K::List, U::None, B::None, &[N::EmptyList], KEPT, &PASS),
     row("event.retention.deleted[].session", K::Key, U::Name, B::None, NEVER, KEPT, &PASS),
     row("event.retention.deleted[].day", K::Event, U::Time, B::None, NEVER, KEPT, &PASS),
     row("event.retention.deleted[].rule", K::Event, U::Word, B::None, NEVER, KEPT, &PASS),
-    row("event.retention.deleted[].bytes", K::Event, U::Bytes, B::None, NEVER, NONE, &PASS),
+    // A file that was gone, or that could not be deleted or measured, counts 0.
+    row("event.retention.deleted[].bytes", K::Event, U::Bytes, B::None, ZERO_WRITTEN, NONE, &PASS),
     row("event.retention.deleted[].bundle", K::Event, U::YesNo, B::None, FALSE, KEPT, &PASS),
     row("event.evidence_level", K::Event, U::None, B::None, &[N::NoLine], NONE, &EVIDENCE),
     row("event.evidence_level.level", HOLDS, U::Word, B::None, NEVER, NONE, &EVIDENCE),
