@@ -1,6 +1,7 @@
 # Platform seam: Linux-only calls behind one line, compile check for macOS and Windows (task 0404)
 
 Status: accepted by the owner, 2026-12-22, and built (tasks 0583 to 0591, 0612). Base: 47ce7e8a; every `file:line` is at that commit.
+Section 4 (the seam rule) and section 9 (left for the platform tasks) are still the contract. The other sections are history.
 Tasks: 0583-0591 (section 7). Folds in 0543. Kind of all tasks: refactor, no golden change.
 Dropped task ids in this file: 0407 is now 0678 and 0679; 0408 is now 0680 and 0681.
 

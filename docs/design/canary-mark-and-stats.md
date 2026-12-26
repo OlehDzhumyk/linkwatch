@@ -1,6 +1,7 @@
 # Canary mark, statistics view and digest; removal of `CompareReport.blinds`
 
 Status: sections 1 and 2 are built (0428, 0429). Section 3 is not built: its task 0403 is dropped, and `CompareReport.blinds` is still in `crates/lw-core/src/compare.rs`.
+Sections 1 and 2 are the contract. Open: what happens with the field of section 3.
 Approved by the owner 2026-12-09 (every owner question: answer a, the recommended one; spec pack 0451).
 Specs for tasks [0428](../../tasks/done/0428-canary-bad-now-mark.md) (mark),
 [0429](../../tasks/done/0429-canary-statistics-view.md) (statistics view and digest) and one item of
@@ -74,7 +75,7 @@ The note is **not** an `EventKind::Note`: that text is read by prefix (advisor e
 2. **Where the note goes.** Web UI and API responses to the **owner role** only; the CLI for a
    user who can read the data dir; the support pack `admin` only. The server strips `note` from
    `ReportResponse.marks` and `GET /api/marks` for a `View` guest and for an open-view reader
-   (web-pairing.md §8; ADR 0017 is not on master yet). The Markdown "Marks" table has no note
+   (web-pairing.md §8; ADR 0017). The Markdown "Marks" table has no note
    column (people share it). Never `isp` or `landlord`, never a bundle, alert or digest.
    Test (0427/0428): a planted note is absent from the guest and open-view API answers, the
    Markdown, the `isp` and `landlord` packs and every bundle; present for the owner.
@@ -245,7 +246,7 @@ digest = "off"   # "off" | "weekly" | "monthly"
 
 Facts:
 
-1. The field is `crates/lw-core/src/compare.rs:186-188`, sent only when not empty
+1. The field is `crates/lw-core/src/compare.rs:209`, sent only when not empty
    (`skip_serializing_if`), binding `blinds?` in `src/web/ui/src/api/CompareReport.ts:12`.
 2. It is filled at one place, `crates/lw-core/src/compare/trust.rs:82` (`no_clean_observer`).
    The same `Msg` (`sb_no_clean_observer`) also goes to `findings` and `findings_msg` by

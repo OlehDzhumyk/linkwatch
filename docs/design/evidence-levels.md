@@ -1,6 +1,7 @@
 # Evidence levels `basic`, `diagnose`, `deep` (spec for task 0431)
 
 Status: built (0431; the journal reader: 0423; the trace of level `deep`: 0226). Open: the path MTU probe at each level (0643).
+This file stays the contract of the levels. Section 9 is history.
 Approved by the owner 2026-12-09 (every owner question: answer a, the recommended one; spec pack 0451).
 Source: docs/design/EVIDENCE-AND-CANARY.md section 7.2 (levels) and section 6 (owner answer on
 journal access: option a). Task: [tasks/done/0431-evidence-levels.md](../../tasks/done/0431-evidence-levels.md).
@@ -98,7 +99,7 @@ level = "basic"   # "basic" | "diagnose"
 1. **Runtime file** `<data_dir>/evidence-level.json`: `{"v":1,"level":"deep","until":"<UTC>",
    "set_by":"cli"|"web","set_at":"<UTC>"}`. Written atomically by the CLI or by
    `POST /api/level` (body `{"hours": N}` or `{"off": true}`, owner role only: a `View` guest gets 403 from the guard (docs/design/web-pairing.md §8;
-   ADR 0017 is not on master yet), and `web.view = "open"` gives no POST; body limit 256 B).
+   ADR 0017), and `web.view = "open"` gives no POST; body limit 256 B).
 2. `N` is 1 to `DEEP_MAX_HOURS` (72); default 48. A larger value is refused, not cut.
 3. `deep` needs free disk of at least `DEEP_MIN_FREE_BYTES` (1 GiB) above `min_free_bytes`. When
    free space falls below it, `deep` ends early and the end event says `low_disk`.

@@ -1,6 +1,7 @@
 # ICMP path trace and Path MTU: collection only (spec for task 0226a)
 
 Status: built (0226, follow-ups 0483), collection only: no rule reads the events. Open: the path MTU probe at each level (0643), a finding from it (0645).
+Sections 2 to 6 are the contract. Sections 8 and 9 are the worker brief and are history.
 Approved by the coordinator under the owner's 2026-12-10 overnight mandate; owner may revert. Spec for the collection part of task
 [0226](../../tasks/done/0226-n8-icmp-path-trace-on-incident-and-pmtu-black-hole.md).
 Owner answer 2026-12-09: "collect only". Sources: ADR 0018 (evidence bundle, D5 redaction),
@@ -17,7 +18,7 @@ docs/design/evidence-levels.md (level `deep`), docs/CONTRACTS.md "Session format
 3. The trace is a hint, not proof: routers rate-limit time-exceeded, return paths differ, MPLS
    hides hops, a dead WAN shows only the gateway. A later rule (after 1.0) reads the events;
    this spec only makes sure that the events hold the facts that such a rule needs.
-4. IPv4 only. IPv6 trace waits for 0228 (both change `probe/`).
+4. IPv4 only. 0228 is built and the trace did not change: no open task for an IPv6 trace was found.
 
 ## 2. When a trace runs (trigger)
 

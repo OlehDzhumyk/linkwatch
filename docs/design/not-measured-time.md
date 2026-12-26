@@ -1,7 +1,7 @@
 # Not-measured time and the coverage line (spec for task 0470)
 
 Status: built (0470; a link that nobody read: 0628). Approved by the coordinator under the owner's 2026-12-10 overnight mandate; owner may revert.
-"Facts on master" (section 1) is the state before 0470. Task: [tasks/done/0470-no-link-not-measured.md](../../tasks/done/0470-no-link-not-measured.md).
+"Facts on master" (section 1) is the state before 0470. Sections 2 to 6 and 8 are the contract; sections 7, 9 and 10 (the worker brief) are history. Task: [tasks/done/0470-no-link-not-measured.md](../../tasks/done/0470-no-link-not-measured.md).
 Owner answer 2026-12-09: time with no link is "not measured", not up and not down. Availability
 is computed over measured time only. A coverage line says how much time was measured and why
 the rest was not.
