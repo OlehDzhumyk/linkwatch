@@ -14,8 +14,11 @@ fn two_devices() -> Rig {
     rig
 }
 
-/// The interface and the status code of each `connect_status`, and the sum of the lost counts.
-fn codes_and_lost(stored: &[ManagerEvent]) -> (Vec<(Option<&str>, Option<u16>)>, u64) {
+/// The interface and the status code of a `connect_status`.
+type Stored<'a> = (Option<&'a str>, Option<u16>);
+
+/// Each `connect_status`, and the sum of the lost counts.
+fn codes_and_lost(stored: &[ManagerEvent]) -> (Vec<Stored<'_>>, u64) {
     let codes = stored.iter().filter(|e| e.change == ManagerChange::ConnectStatus);
     let lost = stored.iter().filter_map(|e| e.lost).sum();
     (codes.map(|e| (e.iface.as_deref(), e.assoc_status)).collect(), lost)
