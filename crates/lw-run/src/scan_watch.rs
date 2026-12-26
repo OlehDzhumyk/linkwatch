@@ -1,9 +1,10 @@
 //! Every Wi-Fi scan on the host, for the tick (task 0220 item 2, H6): the nl80211 `scan` listener
 //! thread (`wifi_tasks/scan_events.rs`) feeds the [`ScanTracker`], our scan thread notes its own
 //! triggers, and the tick reads the scans of its time. The tick never waits for the listener: one
-//! short lock per tick.
+//! short lock per tick, and one sysfs read of the index of each Wi-Fi path (task 0841).
 
 use super::*;
+use lw_sense::link::IfaceIndex;
 use lw_sense::wifi::{ScanEvent, ScanTracker};
 
 /// Where the listener reads scan events: the nl80211 group in use, a fake in tests.
@@ -47,11 +48,16 @@ pub(crate) fn trigger_own_scan(
 #[derive(Clone, Default)]
 pub(crate) struct ScanWatch(Arc<Mutex<Inner>>);
 
+/// Reads the index of an interface now.
+type IndexOf = Arc<dyn Fn(&str) -> IfaceIndex + Send + Sync>;
+
 #[derive(Default)]
 struct Inner {
     tracker: ScanTracker,
     /// Interface name to index, of the Wi-Fi paths (from the listener's last map).
     index: HashMap<String, u32>,
+    /// How the listener reads an index. None: no listener started.
+    index_of: Option<IndexOf>,
     hears: Hears,
     /// An event came for an index that the map does not have (a new or reset interface).
     stale: bool,
@@ -93,6 +99,11 @@ impl ScanWatch {
         self.lock().hears = if up { Hears::All } else { Hears::Nothing };
     }
 
+    /// The listener starts, and reads the index of a path with `index_of`: the tick does it too ([`Self::of_tick`]).
+    pub(crate) fn check_with(&self, index_of: impl Fn(&str) -> IfaceIndex + Send + Sync + 'static) {
+        self.lock().index_of = Some(Arc::new(index_of));
+    }
+
     /// The listener opened its group at `at` (monotonic). [`Self::set_up`] says when each scan is known.
     pub(crate) fn opened(&self, at: Duration) {
         let mut g = self.lock();
@@ -123,18 +134,34 @@ impl ScanWatch {
     }
 
     /// The scans of the tick that ran from `from` to `to` (monotonic).
+    ///
+    /// The listener looks for a new index some times in a second only. After a reload of the driver it is deaf until
+    /// then, and its map has the old index. So the tick checks the index itself: when it is another one, or the
+    /// interface is gone, only a scan of another program that was heard is known, not "no scan" (task 0841).
     pub(crate) fn of_tick(&self, from: Duration, to: Duration) -> TickScans {
         let mut g = self.lock();
-        let Inner { tracker, index, hears, .. } = &mut *g;
+        let Inner { tracker, index, hears, index_of, .. } = &mut *g;
+        // Only `All` can say "no scan".
+        let check = index_of.clone().filter(|_| matches!(hears, Hears::All)).map(|read| (read, index.clone()));
         let index = index.iter();
-        TickScans(match *hears {
+        let mut scans: HashMap<_, _> = match *hears {
             Hears::Nothing => HashMap::new(),
             Hears::Since(opened) => {
                 let external = index.filter(|(_, idx)| tracker.external_since(**idx, opened, from, to));
                 external.map(|(name, _)| (name.clone(), Some(true))).collect()
             }
             Hears::All => index.map(|(name, &idx)| (name.clone(), tracker.during(idx, from, to))).collect(),
-        })
+        };
+        drop(g); // the listener does not wait for the reads of the index
+        if let Some((read, index)) = check {
+            let heard_by = |name: &String| match read(name) {
+                IfaceIndex::Known(now) => index.get(name) == Some(&now),
+                IfaceIndex::Gone => false,
+                IfaceIndex::Unreadable => true, // it says nothing about a reload
+            };
+            scans.retain(|name, scan| *scan == Some(true) || heard_by(name));
+        }
+        TickScans(scans)
     }
 }
 
