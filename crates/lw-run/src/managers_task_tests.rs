@@ -4,6 +4,9 @@ use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::rc::Rc;
 
+#[path = "managers_task/waiting_tests.rs"]
+mod waiting_tests;
+
 const NM_DEVICE: &str = "org.freedesktop.NetworkManager.Device";
 const NM_PATH: &str = "/org/freedesktop/NetworkManager/Devices/3";
 
@@ -150,25 +153,27 @@ impl Rig {
         let start = tokio::time::Instant::now(); // ak-allow(test-wall-clock): the paused clock, no real time until 2027-03-25
         let mut at = Vec::new();
         let on_stored = |made: Option<MadeAt>| at.push(made.map_or_else(|| start.elapsed(), |m| Duration::from_nanos(m.mono_ns))); // ak-allow(test-wall-clock): the paused clock, no real time until 2027-03-25
-        let (stored, _) = self.run_with(0, steps, on_stored).await;
+        let (stored, _) = self.run_with(0, vec![steps], on_stored).await;
         at.into_iter().zip(stored).collect()
     }
 
     /// The same after `no_bus` failed tries to connect; also returns the lines for the log.
     async fn run_logged(&self, no_bus: u32, steps: Vec<Step>) -> (Vec<ManagerEvent>, Vec<String>) {
-        self.run_with(no_bus, steps, |_| {}).await
+        self.run_with(no_bus, vec![steps], |_| {}).await
     }
 
+    /// `connections`: the steps of each one, in order; each but the last ends with [`Step::End`].
     /// Calls `on_stored` at each stored event, with the time of one that waited.
     async fn run_with(
         &self,
         mut no_bus: u32,
-        steps: Vec<Step>,
+        connections: Vec<Vec<Step>>,
         mut on_stored: impl FnMut(Option<MadeAt>),
     ) -> (Vec<ManagerEvent>, Vec<String>) {
         let (tx, rx) = watch::channel(false);
         let stop = Rc::new(tx);
-        let mut script = Some(Script {
+        let start = tokio::time::Instant::now(); // ak-allow(test-wall-clock): only differences are read until 2027-03-25
+        let mut scripts = connections.into_iter().map(|steps| Script {
             steps: steps.into(),
             health: self.health.clone(),
             names: self.names.clone(),
@@ -176,12 +181,12 @@ impl Rig {
             fail: self.fail.clone(),
             slow: self.slow.clone(),
             stop: stop.clone(),
-            start: tokio::time::Instant::now(), // ak-allow(test-wall-clock): only differences are read until 2027-03-25
+            start,
         });
         let open = || {
-            let s = if no_bus == 0 { script.take() } else { None };
+            let s = if no_bus == 0 { scripts.next() } else { None };
             no_bus = no_bus.saturating_sub(1);
-            async move { s.ok_or_else(|| anyhow::anyhow!("one connection only")) }
+            async move { s.ok_or_else(|| anyhow::anyhow!("no more connections")) }
         };
         let mut stored = Vec::new();
         let lines = Arc::new(std::sync::Mutex::new(Vec::new()));
@@ -566,8 +571,8 @@ async fn a_slow_lookup_of_a_status_code_does_not_delay_a_disconnect() {
     check_disconnect_during_a_lookup(false).await;
 }
 
-/// Task 0677 round 3: a flood of status codes that wait for a name is bounded and counted, and the stop request
-/// counts the ones that still wait.
+/// Task 0677 round 3: the stop request counts the status codes that still wait for a name. The bound of the
+/// waiting list has its own test (`waiting_tests`).
 #[tokio::test(start_paused = true)]
 async fn status_codes_that_wait_for_a_name_at_the_stop_request_are_counted() {
     let rig = Rig::wpa();

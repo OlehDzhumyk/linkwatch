@@ -124,16 +124,16 @@ impl Bus for Reader {
 
 pub(super) async fn managers_loop(ctx: Ctx) -> anyhow::Result<()> {
     let list = ctx.ifaces.clone();
-    let emit = |e, at| match at {
-        None => ctx.emit(EventKind::Manager(e)),
-        Some(at) => {
-            let ev = EventKind::Manager(e);
-            log::event_line(&ev);
-            ctx.store.send_at(Record::Event(ev), at);
-        }
-    };
+    let emit = |e, at| store_event(&ctx, EventKind::Manager(e), at);
     run(Reader::open, || list.get(), emit, ctx.shutdown.clone(), limits::RETRY).await;
     Ok(())
+}
+
+/// `at`: the time of an event that waited. None: the event is of now.
+fn store_event(ctx: &Ctx, ev: EventKind, at: Option<MadeAt>) {
+    let Some(at) = at else { return ctx.emit(ev) };
+    log::event_line(&ev);
+    ctx.store.send_at(Record::Event(ev), at);
 }
 
 /// Reads until the stop request, then writes the lost count of the open window. `open` connects; a
