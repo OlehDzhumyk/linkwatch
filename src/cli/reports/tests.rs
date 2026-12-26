@@ -94,6 +94,49 @@ fn support_report_starts_with_the_recipient_the_readiness_and_the_headline() {
     assert_eq!(first_lines(&out, 4), [title, readiness, "", HEADLINE]);
 }
 
+/// Task 0763: without `--redact` the level depends on the reader, in each format; with it the
+/// level is the chosen one. The session has a point name.
+#[test]
+fn support_report_without_redact_names_no_point_to_a_reader_outside_the_home() {
+    use clap::{Parser as _, ValueEnum as _};
+    use lw_support_report::Audience::{Admin, Isp, Landlord};
+    let data = tempfile::tempdir().unwrap();
+    let session = data.path().join("synthetic-dual-path");
+    copy_dir(&Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/golden/synthetic-dual-path"), &session);
+    let meta_file = session.join("meta.json");
+    let mut meta: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&meta_file).unwrap()).unwrap();
+    (meta["point"], meta["note"]) = ("Lynx Attic".into(), "Lynx Attic, router 192.168.77.1".into());
+    std::fs::write(&meta_file, meta.to_string()).unwrap();
+    let cfg = Config { data_dir: data.path().into(), ..Default::default() };
+    // (reader, `--redact`, the report shows the names)
+    let rows = [
+        (Isp, None, false),
+        (Landlord, None, false),
+        (Admin, None, true),
+        (Isp, Some("standard"), true),
+        (Landlord, Some("none"), true),
+        (Admin, Some("strict"), false),
+    ];
+    for (reader, redact, shows) in rows {
+        for format in [SupportFormat::Text, SupportFormat::Md, SupportFormat::Html, SupportFormat::Json] {
+            let name = reader.to_possible_value().unwrap().get_name().to_string();
+            let mut line = vec!["linkwatch", "support-report", "--audience", &name];
+            line.extend(redact.iter().flat_map(|level| ["--redact", *level]));
+            let crate::Cmd::SupportReport { audience, redact: level, .. } = crate::Cli::try_parse_from(&line).unwrap().cmd else {
+                panic!("{line:?}: another command");
+            };
+            let opts = SupportOpts { audience, redaction: level, ..Default::default() };
+            let out = support_report_text(&cfg, vec![], &opts, format, None, false).unwrap();
+            let seen = ["Lynx", "192.168.77"].map(|v| out.contains(v));
+            if !shows {
+                assert_eq!(seen, [false; 2], "{line:?} {format:?}: {out}");
+            } else if format != SupportFormat::Text {
+                assert_eq!(seen, [true; 2], "{line:?} {format:?}: {out}"); // the ticket text has no notes
+            }
+        }
+    }
+}
+
 /// Two guests and the owner fingerprint of a guests file: none of these strings may reach a pack.
 const OWNER_FP: &str = "0123456789abcdef";
 const GUESTS: [(&str, &str); 2] = [
@@ -134,7 +177,7 @@ fn g10_the_web_files_in_the_data_folder_never_reach_the_pack() {
     secrets.extend(GUESTS.iter().flat_map(|(name, hash)| [*name, *hash, &hash[..16]]));
     for format in [SupportFormat::Text, SupportFormat::Md, SupportFormat::Html, SupportFormat::Json] {
         for redaction in [RedactionLevel::None, RedactionLevel::Standard, RedactionLevel::Strict] {
-            let opts = SupportOpts { redaction, ..Default::default() };
+            let opts = SupportOpts { redaction: Some(redaction), ..Default::default() };
             let out = support_report_text(&cfg, vec![], &opts, format, None, false).unwrap();
             assert!(out.contains("Network Connection Diagnostic Report"), "{format:?}: not a pack: {out:.200}");
             for secret in &secrets {

@@ -14,6 +14,7 @@ mod analyzed; // tasks 0200, 0525
 mod ask_words;
 mod busy_channel; // task 0636
 mod coverage_limits;
+mod default_level; // task 0763
 mod evidence_pack;
 mod golden_packs;
 mod headline;
@@ -597,7 +598,7 @@ fn s8_s9_s10_s11_s12_redaction_length_escaping_and_i18n() {
     // Standard: masks MAC/paths, omits LAN occupancy, keeps point name; Low readiness (S8/S11).
     let std_uk = build_pack(
         &SupportInput { sessions: &[s_early.clone(), s_late.clone()], site: None, router_audit: None, cve: None, router_log: &[] },
-        &SupportOpts { audience: Audience::Isp, lang: SupportLang::Uk, ..Default::default() },
+        &SupportOpts { audience: Audience::Isp, lang: SupportLang::Uk, redaction: Some(RedactionLevel::Standard), ..Default::default() },
     );
     assert_eq!(std_uk.readiness.level, ReadinessLevel::Low);
     assert!(std_uk.short_text.chars().count() <= 2000, "len={}", std_uk.short_text.chars().count());
@@ -619,7 +620,7 @@ fn s8_s9_s10_s11_s12_redaction_length_escaping_and_i18n() {
     // Strict: strips IPs, SSIDs, hostnames, generalizes point labels.
     let strict_en = build_pack(
         &SupportInput { sessions: &[s_early], site: None, router_audit: None, cve: None, router_log: &[] },
-        &SupportOpts { audience: Audience::Admin, lang: SupportLang::En, redaction: RedactionLevel::Strict, ..Default::default() },
+        &SupportOpts { audience: Audience::Admin, lang: SupportLang::En, redaction: Some(RedactionLevel::Strict), ..Default::default() },
     );
     assert_eq!(strict_en.points[0].label, "Point A");
     let joined_notes = strict_en.free_text_notes.join(" ");

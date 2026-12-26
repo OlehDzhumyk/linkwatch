@@ -51,7 +51,10 @@ pub use render::{render_html, render_markdown};
 /// Synthesizes a complete support & escalation pack from analyzed session data.
 pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
     let lang = opts.lang;
-    let redactor = Redactor::new(opts.redaction, input.sessions);
+    let level = opts.level();
+    let redactor = Redactor::new(level, input.sessions);
+    let named = redactor.name_sessions(input.sessions, i18n::point_word(lang));
+    let input = &SupportInput { sessions: named.as_deref().unwrap_or(input.sessions), ..*input };
 
     let cmp_opt: Option<CompareReport> = (input.sessions.len() >= 2).then(|| {
         let mut c = compare(input.sessions.to_vec(), &CompareOpts { tolerance_s: opts.tolerance_s.max(0.0) });
@@ -109,7 +112,7 @@ pub fn build_pack(input: &SupportInput<'_>, opts: &SupportOpts) -> SupportPack {
         generated_at: Utc::now(),
         audience: opts.audience,
         lang,
-        redaction: opts.redaction,
+        redaction: level,
         title: i18n::report_title(lang, opts.audience).into(),
         verdict_headline: pack_headline(input.sessions, evidence, lang),
         methodology: i18n::methodology_lines(lang, f.tick, method_facts),

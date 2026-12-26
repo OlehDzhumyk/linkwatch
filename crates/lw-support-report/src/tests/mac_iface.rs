@@ -79,7 +79,7 @@ fn pack_of(
     evidence: PackEvidence,
 ) -> SupportPack {
     let input = SupportInput { sessions, site: None, router_audit: None, cve: None, router_log: &[] };
-    build_pack(&input, &SupportOpts { audience, lang, redaction, evidence, ..Default::default() })
+    build_pack(&input, &SupportOpts { audience, lang, redaction: Some(redaction), evidence, ..Default::default() })
 }
 
 const LEVELS: [RedactionLevel; 3] = [RedactionLevel::None, RedactionLevel::Standard, RedactionLevel::Strict];

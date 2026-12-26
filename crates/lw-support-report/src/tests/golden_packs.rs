@@ -28,7 +28,8 @@ fn pack_lines(sv: &SessionResult) -> String {
     let mut out = String::new();
     for audience in AUDIENCES {
         for lang in LANGS {
-            let mut pack = build_pack(&input, &SupportOpts { audience, lang, ..Default::default() });
+            let mut pack =
+                build_pack(&input, &SupportOpts { audience, lang, redaction: Some(RedactionLevel::Standard), ..Default::default() });
             pack.generated_at = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
             let asks: Vec<&str> = pack.asks.iter().map(|a| a.code.as_str()).collect();
             let _ = write!(out, "{audience:?} {lang:?}");

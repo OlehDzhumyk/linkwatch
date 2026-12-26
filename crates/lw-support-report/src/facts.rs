@@ -72,7 +72,7 @@ impl<'a> PackFacts<'a> {
                 f.dual_path = true;
             }
             if let Some(note) = s.meta.as_ref().and_then(|m| m.note.as_deref()) {
-                let trimmed = redactor.text(note.trim());
+                let trimmed = redactor.free_text(note.trim());
                 if !trimmed.is_empty() {
                     f.free_text_notes.insert(trimmed);
                 }

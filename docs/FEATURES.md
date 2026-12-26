@@ -235,7 +235,7 @@ With a web token (`[web] token` in the config, else the token file `/etc/linkwat
 | `GET` | `/api/report` | Token (if set) / Host | Structured analyzer report + incidents (`?session=`) |
 | `GET` | `/api/report/export` | Token (if set) / Host | Download full report as Markdown or JSON (`?session=&format=md\|json`) |
 | `GET` | `/api/compare` | Token (if set) / Host | Compare 2..=8 sessions (`?sessions=a,b&tolerance_s=2.0&format=json\|md`) |
-| `GET` | `/api/support-report` | Token (if set) / Host | Redacted support pack (`?sessions=a,b&audience=isp\|landlord\|admin&lang=en\|uk&redact=standard\|strict\|none&format=json\|text\|md\|html&tolerance_s=2.0`); `redact=none` needs the token |
+| `GET` | `/api/support-report` | Token (if set) / Host | Redacted support pack (`?sessions=a,b&audience=isp\|landlord\|admin&lang=en\|uk&redact=standard\|strict\|none&format=json\|text\|md\|html&tolerance_s=2.0`); without `redact`, `isp` and `landlord` get `strict` and `admin` gets `standard`; `standard` shows IP addresses, Wi-Fi names, the name of the computer and the names of the points; `redact=none` needs the token |
 | `GET` | `/api/sessions/{id}/summary` | Token (if set) / Host | Stored or computed session summary |
 | `GET` | `/api/sessions/{id}/events` | Token (if set) / Host | Historical session events (`?limit=`) |
 | `GET` | `/api/live` | Token (if set) / Host | SSE stream of real-time `Envelope` records |

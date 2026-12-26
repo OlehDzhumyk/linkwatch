@@ -118,7 +118,7 @@ Deterministic rules emit support requests **only** when backed by measured evide
 
 ### Privacy & Redaction (`RedactionLevel`)
 - **`none`:** Internal operator view; preserves full IDs, local IPs, BSSIDs, and hostnames.
-- **`standard` (default for `isp` / `landlord`):** Masks the device half (the last 3 octets) of BSSID/MAC addresses and keeps the vendor half, omits LAN client scan details, and strips `[web] token` values and local filesystem paths.
+- **`standard` (default for `admin`; `isp` / `landlord` get `strict`):** Masks the device half (the last 3 octets) of BSSID/MAC addresses and keeps the vendor half, omits LAN client scan details, and strips `[web] token` values and local filesystem paths.
 - **`strict` (for public forums / bug reports):** Applies `standard` redaction plus replaces private LAN and ISP hop IPs with RFC 5737 documentation placeholders and generalizes point/unit identifiers.
 
 ### Output Formats & Independent Export Language

@@ -4,7 +4,7 @@
 use super::evidence::IncidentSpan;
 use super::{Audience, SupportIncidentRow, SupportInput, SupportLang, findings::is_lan_finding_code, i18n, redact::Redactor};
 use crate::analyze::{Episode, router_log_near};
-use crate::model::iface_alias;
+use crate::model::{Msg, iface_alias};
 use chrono::{DateTime, FixedOffset, Utc};
 use lw_core::pack_rules::{AskEvidence, AskTimes, RowOrder, counted_episodes};
 
@@ -92,7 +92,18 @@ fn docsis_notes<'a>(ep: &'a Episode, input: &'a SupportInput<'_>, redactor: &'a 
         .router_log
         .iter()
         .filter(|rl| router_log_near(rl.ts, ep.start, ep.end))
-        .map(|rl| format!("DOCSIS {}: {}", rl.priority, redactor.text(&rl.text)))
+        .map(|rl| format!("DOCSIS {}: {}", rl.priority, redactor.free_text(&rl.text)))
+}
+
+/// A context message for the reader. Only the router log line quotes another device; every other
+/// message, a host alert too, has only words of linkwatch.
+fn context_text(m: &Msg, redactor: &Redactor, lang: SupportLang) -> String {
+    let text = i18n::message(lang, m);
+    match m.args.get("line") {
+        Some(line) if m.code == "c_router_log" => redactor.quoting(&text, line),
+        None if m.code == "c_router_log" => redactor.free_text(&text),
+        _ => redactor.text(&text),
+    }
 }
 
 fn row(idx: usize, ep: &Episode, input: &SupportInput<'_>, redactor: &Redactor, lang: SupportLang) -> SupportIncidentRow {
@@ -100,7 +111,7 @@ fn row(idx: usize, ep: &Episode, input: &SupportInput<'_>, redactor: &Redactor, 
     // outside the `MAX_DETAILS` of evidence, so it never pushes out a message or a DOCSIS note.
     // The Markdown report row says the same.
     let caveat = ep.is_one_path_layer().then(|| i18n::router_not_excluded(lang).to_string());
-    let msgs = ep.context_msg.iter().filter(|m| !is_lan_finding_code(&m.code)).map(|m| redactor.text(&i18n::message(lang, m)));
+    let msgs = ep.context_msg.iter().filter(|m| !is_lan_finding_code(&m.code)).map(|m| context_text(m, redactor, lang));
     let evidence = msgs.chain(docsis_notes(ep, input, redactor)).take(MAX_DETAILS);
     SupportIncidentRow {
         start_utc: fmt_utc(ep.start),

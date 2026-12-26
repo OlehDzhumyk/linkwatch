@@ -19,14 +19,29 @@ pub enum SupportLang {
     Uk,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, Default, clap::ValueEnum)]
+/// What a pack hides. It has no `Default`: the level without a choice depends on the reader
+/// ([`RedactionLevel::default_for`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, clap::ValueEnum)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 #[serde(rename_all = "snake_case")]
 pub enum RedactionLevel {
+    /// Only file paths and secrets are hidden.
     None,
-    #[default]
+    /// Shows IP addresses, Wi-Fi names, the name of the computer and the names of the points.
     Standard,
+    /// Hides these too.
     Strict,
+}
+
+impl RedactionLevel {
+    /// The level of a pack when nobody chose one (task 0763), the one place of this rule: a pack
+    /// for a reader outside the home is strict; the `admin` pack stays with the person.
+    pub fn default_for(audience: Audience) -> Self {
+        match audience {
+            Audience::Isp | Audience::Landlord => Self::Strict,
+            Audience::Admin => Self::Standard,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, clap::ValueEnum)]
@@ -143,21 +158,23 @@ pub struct SupportPack {
 pub struct SupportOpts {
     pub audience: Audience,
     pub lang: SupportLang,
-    pub redaction: RedactionLevel,
+    /// The level that the person chose; `None`: the default of the audience ([`Self::level`]).
+    pub redaction: Option<RedactionLevel>,
     pub tolerance_s: f64,
     /// The evidence bundles of the sessions, from the one loader (ADR 0018 D6 rule 1).
     pub evidence: PackEvidence,
 }
 
+impl SupportOpts {
+    /// The level of the pack: the choice of the person, else the default of the audience.
+    pub fn level(&self) -> RedactionLevel {
+        self.redaction.unwrap_or_else(|| RedactionLevel::default_for(self.audience))
+    }
+}
+
 impl Default for SupportOpts {
     fn default() -> Self {
-        Self {
-            audience: Audience::Isp,
-            lang: SupportLang::En,
-            redaction: RedactionLevel::Standard,
-            tolerance_s: 2.0,
-            evidence: PackEvidence::default(),
-        }
+        Self { audience: Audience::Isp, lang: SupportLang::En, redaction: None, tolerance_s: 2.0, evidence: PackEvidence::default() }
     }
 }
 
