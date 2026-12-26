@@ -16,7 +16,11 @@
 
 mod channel_load;
 mod counters;
+mod event_link;
+mod event_path;
+mod event_run;
 mod host;
+mod meta;
 mod sample;
 mod scan;
 #[cfg(test)]
@@ -28,10 +32,20 @@ pub const PARTS: &[&[Row]] = &[
     channel_load::ROWS,
     counters::ROWS,
     counters::PACKETS,
+    event_link::KERNEL_ROWS,
+    event_link::LINK_ROWS,
+    event_link::WIFI_ROWS,
+    event_path::NETWORK_ROWS,
+    event_path::PROBE_ROWS,
+    event_path::ROUTER_ROWS,
+    event_run::RUN_ROWS,
+    event_run::STORE_ROWS,
     host::HOST_ROWS,
     host::LAN,
     host::ROUTER,
     host::SPEED,
+    meta::LINE_ROWS,
+    meta::META_ROWS,
     sample::ROWS,
     scan::ROWS,
     wifi::ROWS,
@@ -122,8 +136,6 @@ pub enum Since {
     HostStart,
     /// A total since the driver made the interface. A reset of the driver can start it again.
     InterfaceStart,
-    /// A total since the start of the linkwatch process.
-    ProcessStart,
     /// The change since the read before: the subtraction is done.
     ReadBefore,
     /// The count of one bounded thing: one test, one trace, one event.
@@ -304,7 +316,7 @@ pub enum NotRead {
     /// the same.
     EmptyList,
     /// The field is absent because the thing does not exist or does not apply here, as a gateway on a link that has
-    /// none. This is an answer, not "not read".
+    /// none. For an event: it did not happen. This is an answer, not "not read".
     NothingThere,
     /// A set in the session names the value as not given by the platform: `signals.missing`.
     SignalSet,
@@ -334,8 +346,8 @@ pub enum TimeOf {
     Read,
     /// The time when it was noticed. The text is the field with the time of the event, or with the earliest time of it.
     ReadEventIn(&'static str),
-    /// The start of the probe.
-    ProbeStart,
+    /// The time when linkwatch read the message that the source sent when it happened. Nobody asked for it in a period.
+    Heard,
     /// The value has no line time: it is a file of its own.
     NoLine,
     NotKnown,

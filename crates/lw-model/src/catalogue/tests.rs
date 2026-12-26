@@ -37,3 +37,36 @@ fn a_missing_an_extra_and_a_double_row_are_named() {
         assert!(line.starts_with(path), "{line}");
     }
 }
+
+/// The paths that a row names: its base, the cause of an absent value, the time of the event.
+fn named_paths(r: &Row) -> Vec<&'static str> {
+    let base = match r.base {
+        Base::Field(path) | Base::Time(path) => Some(path),
+        Base::None | Base::NotStored(_) | Base::NotKnown => None,
+    };
+    let causes = r.not_read.iter().filter_map(|n| if let NotRead::CauseIn(path) = n { Some(*path) } else { None });
+    let time = if let TimeOf::ReadEventIn(path) = r.source.time { Some(path) } else { None };
+    base.into_iter().chain(causes).chain(time).collect()
+}
+
+/// A renamed field cannot leave a row that points at nothing.
+#[test]
+fn each_path_that_a_row_names_is_a_stored_path() {
+    let gone: Vec<_> = rows()
+        .flat_map(|r| named_paths(r).into_iter().map(move |path| (r.path, path)))
+        .filter(|(_, path)| row_of(path).is_none())
+        .collect();
+    assert!(gone.is_empty(), "{gone:?}");
+}
+
+/// Each row says how "not read" looks, `Never` stands alone, and a group has no unit.
+#[test]
+fn a_row_does_not_contradict_itself() {
+    for r in rows() {
+        assert!(!r.not_read.is_empty(), "{}: no form of \"not read\"", r.path);
+        assert!(r.not_read.len() == 1 || !r.not_read.contains(&NotRead::Never), "{}: never, and also {:?}", r.path, r.not_read);
+        assert!(r.kind != Kind::Group || r.unit == Unit::None, "{}: a group with the unit {:?}", r.path, r.unit);
+        let counts = matches!(r.kind, Kind::Counter(_) | Kind::Level(_) | Kind::Key);
+        assert!(!counts || r.unit != Unit::None, "{}: a value without a unit", r.path);
+    }
+}
