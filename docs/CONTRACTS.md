@@ -73,7 +73,13 @@ is never counted as a kept line.
   different ids, or none, it is a wall clock difference that nobody checked; an evidence bundle has
   no boot id and says `gap_unchecked: true`. It is absent when a step can have made it false and the
   true time is not known; never negative. Equal ids prove a check only for a `start` written since
-  0827: a reader cannot tell an older one, whose value can be false after a step.
+  0827: a reader cannot tell an older one, whose value can be false after a step. Three known cases
+  store a false value with equal ids and no mark:
+  - A step after the last line that is as long as the sleep: it looks like the sleep, or hides it.
+  - A step back before the last line and the same step forward after it. The gap counts from the
+    heartbeat, so it is too long (for example 12 s for 3 s).
+  - The last line is a `connect_status`: it has the time of its signal, not of the write. The gap
+    is too long by its wait for the name.
 - `meta.signals` and the event `signals` (`SignalSet`, `crates/lw-model/src/signals.rs`, ADR 0024): the
   signals that the platform gives. No field: the full Linux set. Ask only
   `SessionMeta::missing_signal` and `SignalSet::why_missing`: a signal in neither list, or in both,
@@ -178,8 +184,11 @@ is never counted as a kept line.
   connection":** the standard unit may not read wpa_supplicant (`not_seen` with `permission`), and iwd sends none. A `gap`
   can hide some: at most 30 in 10 minutes are stored, beside the 60 other events of the source; each bound has its own `gap`.
   A code whose interface name is not known is never stored without it: it waits for the name while the reader goes on, and is
-  counted in `gap` when the name does not come. So its time can be some seconds after the signal, and after a later
-  `disconnect`; the time of a `disconnect` does not depend on it. No `roam_ms` never means "no roam": wpa_supplicant gives it only for a roam that it started itself, not for one of the driver.
+  counted in `gap` when the name does not come. Its `ts` and `mono_ns` are of the moment when the reader took its signal.
+  So its line can stand after lines with a later time (a later `disconnect`): `seq` is the order of the
+  writes, not of the times. No other event waits like this. The reader takes a signal late when it waits for the name of another
+  device or for the health of a source: at most 2 s for each call. A session written before task 0845 has the time of the
+  write, up to about 13 s after the signal. The time of a `disconnect` does not depend on a `connect_status`. No `roam_ms` never means "no roam": wpa_supplicant gives it only for a roam that it started itself, not for one of the driver.
 - The event `radio_notice` (`RadioNoticeEvent`, `crates/lw-model/src/model/radio_notice.rs`, task 0649): the
   kernel said "no beacon" or "no acknowledgement" on a Wi-Fi link (nl80211 CQM). It is a symptom of the link
   between the adapter and the other radio. It does not say which side failed: the adapter, its driver, power save
