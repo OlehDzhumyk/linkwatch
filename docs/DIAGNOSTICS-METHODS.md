@@ -5,7 +5,7 @@ What linkwatch collects now, and which open task adds the rest: [collection-inve
 The page lists the network diagnostic methods that a home-connection monitor can use, and why some are not planned. Tasks are
 files in [tasks/](../tasks/README.md) (ids 0219-0234). Rules for new work:
 [CONTRACTS.md](CONTRACTS.md), [ARCHITECTURE.md](ARCHITECTURE.md) §3.0, AGENTS.md "Hit every surface".
-Dropped task ids in this file: 0230 is now 0670 to 0674 (proof: 0755); 0231 is now 0674 and 0675 (proof: 0755); 0229 is part of 0221; 0232 is postponed.
+Dropped task ids in this file: 0230 is now 0670 to 0674 (proof: 0755); 0231 is now 0674 and 0675 (proof: 0755); 0229 and 0232 are dropped.
 
 ## How to read the tables
 
@@ -14,7 +14,7 @@ Dropped task ids in this file: 0230 is now 0670 to 0674 (proof: 0755); 0231 is n
 - **Possible**: `yes`, `partly` (with the limit in "How"), `no`.
 - **Status**: `done` with the evidence path, a task id, or `not planned` with the reason.
 - **Core** tasks (p2) improve verdict accuracy or close an observer blind spot. **Peripheral**
-  tasks (p3) are frozen until after release 0.14.0 (task 0133, ROADMAP "Before 1.0").
+  tasks (p3) were frozen until 2026-12-21 ([ADR 0004](adr/0004-extensions-behind-features.md)).
 - Scenario ids: `FS` = [FAILURE-SCENARIOS.md](FAILURE-SCENARIOS.md), `IA` =
   [INCIDENT-ATTRIBUTION.md](INCIDENT-ATTRIBUTION.md) §7 and §10, `H` =
   [HOST-ISOLATION-SCENARIOS.md](HOST-ISOLATION-SCENARIOS.md).
