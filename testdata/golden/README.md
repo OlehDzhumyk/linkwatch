@@ -1,7 +1,8 @@
 # Golden sessions
 
 Each subdirectory with an `expect.json` is a recorded session. The test
-`session::analysis_tests::golden_tests` runs the real analyzer on it and compares two files:
+`analysis_tests::golden_tests` (crate `lw-session`,
+`crates/lw-session/src/analysis_tests/golden_tests.rs`) runs the real analyzer on it and compares two files:
 
 - `expect.json`: a short summary for review. Episodes per interface, incident counts,
   causes, the Observer Trust level, session-wide blinds, and for every episode
@@ -104,6 +105,8 @@ deletes the output when it finds:
 - The synthetic fixtures `synthetic-three-paths` (two Wi-Fi adapters and one cable) and
   `synthetic-router-reboot` (a reboot that drops both links) are written by `scripts/make-synthetic-fixtures.py` (Python 3, standard library only).
   Change the script, run it, then run `LINKWATCH_UPDATE_GOLDEN=1 cargo test golden` and review the diff.
+- The synthetic fixture `synthetic-host-rules` (one Wi-Fi adapter and one cable; host rules of tasks 0496 and 0502)
+  is written by `testdata/golden/synthetic-host-rules/make.py`.
 - The synthetic fixture `one-path-wifi` (same script) is a Wi-Fi only session (ADR 0010): a clean
   outage that names a layer, a mixed one that stays `single_path`, and one at -78 dBm that is not
   blinded because the router answered.
