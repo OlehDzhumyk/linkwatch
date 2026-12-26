@@ -10,6 +10,7 @@
 //! Each match rule names its sender, and `senders` checks the sender of each signal again: a signal
 //! of another local user is not read.
 
+mod inbox;
 mod parse;
 mod senders;
 
@@ -18,10 +19,10 @@ pub use zbus::{Message, Variant};
 
 use crate::model::{ManagerNotSeen, ManagerSource};
 use anyhow::Context;
-use futures::StreamExt;
 use futures::stream::SelectAll;
+use inbox::Inbox;
 use parse::*;
-use senders::{Check, Senders};
+use senders::Senders;
 use std::num::NonZeroUsize;
 use std::time::Instant;
 use zbus::{Connection, MessageStream, OwnedVariant};
@@ -55,12 +56,7 @@ pub enum Received {
 /// One connection to the system bus, with the match rules of the sources.
 pub struct Reader {
     conn: Connection,
-    streams: SelectAll<MessageStream>,
-    senders: Senders,
-    start: Instant,
-    /// The signal whose sender is not checked yet: the caller can drop a [`Reader::next`] that waits
-    /// for the bus, and the signal must not be lost with it.
-    unchecked: Option<Message>,
+    inbox: Inbox<SelectAll<MessageStream>>,
 }
 
 /// The match rules: the device signals of each source, and the owner changes of their names. The
@@ -99,32 +95,16 @@ impl Reader {
         // After the rules, so that no owner change is missed. A failed lookup is asked again later.
         let (mut senders, start) = (Senders::default(), Instant::now());
         for (source, name) in SOURCES {
-            senders.asked(source, owner_of(&conn, name).await, start.elapsed());
+            senders.asked(source, owner_of(conn.clone(), name).await, start.elapsed());
         }
-        Ok(Self { conn, streams, senders, start, unchecked: None })
+        Ok(Self { conn, inbox: Inbox::new(streams, senders, start) })
     }
 
-    /// The next signal of a source, or a lost one. None: the connection ended.
+    /// The next signal of a source, or a lost one. None: the connection ended. The caller can drop this at each wait:
+    /// no signal is lost.
     pub async fn next(&mut self) -> Option<anyhow::Result<Received>> {
-        loop {
-            let msg = match self.unchecked.take() {
-                Some(msg) => msg,
-                None => match self.streams.next().await? {
-                    Ok(msg) => msg,
-                    Err(e) => return Some(Err(e.into())),
-                },
-            };
-            match self.senders.check(&msg, self.start.elapsed()) {
-                Check::Read => return Some(Ok(Received::Signal(msg))),
-                Check::Lost(source) => return Some(Ok(Received::Lost(source))),
-                Check::Drop => {}
-                Check::Ask(who) => {
-                    self.unchecked = Some(msg);
-                    let owner = owner_of(&self.conn, who.name).await;
-                    self.senders.answer(who, owner, self.start.elapsed());
-                }
-            }
-        }
+        let conn = self.conn.clone();
+        self.inbox.next(|name| owner_of(conn.clone(), name)).await
     }
 
     /// Whether `source` can be read: its name has an owner, and it answers this user ([`seen`]).
@@ -176,8 +156,8 @@ where
 }
 
 /// The unique name that owns the bus name `name` now. None: nobody.
-async fn owner_of(conn: &Connection, name: &str) -> anyhow::Result<Option<String>> {
-    match call(conn, BUS, "/org/freedesktop/DBus", BUS, "GetNameOwner", &(name,)).await {
+async fn owner_of(conn: Connection, name: &'static str) -> anyhow::Result<Option<String>> {
+    match call(&conn, BUS, "/org/freedesktop/DBus", BUS, "GetNameOwner", &(name,)).await {
         Ok(reply) => Ok(Some(reply.body().deserialize::<String>()?)),
         Err(e) if matches!(fdo(&e), Some(zbus::fdo::Error::NameHasNoOwner(_))) => Ok(None),
         Err(e) => Err(e),
