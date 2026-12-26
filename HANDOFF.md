@@ -6,7 +6,7 @@
 Updated: 2026-12-26 by coordinator thread 14 (wave closed: 0856 and 0684 merged; clean-up of tasks and reviews)
 
 ## 1. State
-- No worker runs. Last full CI green: 22c4dec5; the full CI of 2026-12-26 is red for one long test function of 0684 (`compat_tests/counters.rs`, 85 lines); thread "0684" repairs it on `t3/task-0684`, then merge and `--finish` — last release: v1.1.1
+- No code worker runs. Last full CI green: 2c99ed7a (2026-12-26), pushed; 0684 and 0856 are in it — last release: v1.1.1
 - The coordinator writes no code. TWO code-writing workers at a time (owner 2026-12-25): one on collectors, one on small independent tasks; a round 2 counts too. Opus 5.6 for both.
 - Rules for tests, merges, reviews and models: `docs/process/coordinator.md`. Neon has no quota: an Opus reviewer takes its place.
 - Owner 2026-12-24 and 2026-12-25: work until the backlog is empty; the coordinator may run `ak self-update`.
