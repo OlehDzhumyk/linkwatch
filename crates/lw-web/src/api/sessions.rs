@@ -320,10 +320,12 @@ fn pack_request(q: &SupportReportQuery) -> Result<PackRequest, ApiError> {
         "uk" => SupportLang::Uk,
         _ => return bad_request("lang must be en or uk"),
     };
-    let redaction = match q.redact.as_deref().unwrap_or("standard") {
-        "standard" => RedactionLevel::Standard,
-        "strict" => RedactionLevel::Strict,
-        "none" => RedactionLevel::None,
+    let redaction = match q.redact.as_deref() {
+        // No choice: the pack takes the level of its reader (`SupportOpts::level`).
+        None => None,
+        Some("standard") => Some(RedactionLevel::Standard),
+        Some("strict") => Some(RedactionLevel::Strict),
+        Some("none") => Some(RedactionLevel::None),
         _ => return bad_request("redact must be standard, strict, or none"),
     };
     let format = match q.format.as_deref().unwrap_or("json") {

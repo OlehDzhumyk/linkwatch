@@ -164,7 +164,7 @@ fn a_ukrainian_comparison_translates_the_reason_inside_the_finding() {
     let mut b = one_path_session();
     b.id = "u2".into();
     let input = SupportInput { sessions: &[a, b], site: None, router_audit: None, cve: None, router_log: &[] };
-    let pack = build_pack(&input, &SupportOpts { lang: SupportLang::Uk, ..Default::default() });
+    let pack = build_pack(&input, &SupportOpts { lang: SupportLang::Uk, redaction: Some(RedactionLevel::Standard), ..Default::default() });
     let all = pack.findings.join("\n");
     assert!(all.contains("той самий MAC шлюзу"), "{all}");
     assert!(!all.contains("same gateway"), "{all}");

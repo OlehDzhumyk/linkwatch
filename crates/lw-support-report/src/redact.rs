@@ -10,6 +10,12 @@ use super::RedactionLevel;
 use crate::model::{Audience, alias_mac_names, mask_text};
 use crate::session::SessionResult;
 
+/// The place of a Wi-Fi name until the masker ran, a character of no text: the masker takes a word
+/// after "ssid" for a name, and would leave a bracket of `[hidden-ssid]`.
+const SSID_MARK: &str = "\u{E000}";
+/// The word that the masker writes for a Wi-Fi name in a strict pack.
+const HIDDEN_SSID: &str = "[hidden-ssid]";
+
 /// A name that says nothing alone: replacing each "5" of a text would hide the numbers of the pack.
 const MIN_NAME_CHARS: usize = 2;
 
@@ -31,7 +37,7 @@ impl Redactor {
                 let Some(m) = &s.meta else { continue };
                 add_name(&mut hosts, &m.host, "[host]");
                 for ssid in m.targets.iter().filter_map(|t| t.ssid.as_deref()) {
-                    add_name(&mut names, ssid, "[hidden-ssid]");
+                    add_name(&mut names, ssid, SSID_MARK);
                 }
                 for place in [&m.point, &m.label].into_iter().flatten() {
                     add_name(&mut names, place, "[point]");
@@ -68,7 +74,7 @@ impl Redactor {
             RedactionLevel::Standard => Audience::PackStandard,
             RedactionLevel::Strict => Audience::PackStrict,
         };
-        mask_text(&out, audience).into_owned()
+        mask_text(&out, audience).replace(SSID_MARK, HIDDEN_SSID)
     }
 
     /// Strict: the sessions with the point label of the pack as their name, because the findings of

@@ -177,3 +177,31 @@ fn the_default_level_depends_on_the_audience() {
         assert_eq!(pack(host, false, &SupportOpts { audience, ..Default::default() }).redaction, level, "{audience:?}");
     }
 }
+
+/// The names in a note: any letter case, a Ukrainian ending on a Latin name, the longer of two
+/// names first. A text that linkwatch made keeps its words, also with a point named "router".
+#[test]
+fn strict_finds_a_name_as_a_person_writes_it_and_keeps_the_words_of_linkwatch() {
+    let mut s = mk_session("s1", "router", Some("Router"), 8.0, vec![], vec![]);
+    let m = s.meta.as_mut().unwrap();
+    m.host = "narwhal".into();
+    let target = |ssid: &str| PathTarget {
+        iface: "wlo1".into(),
+        role: IfaceRole::Wifi,
+        gateway_ip: None,
+        gateway_mac: None,
+        subnet: None,
+        ssid: Some(ssid.into()),
+    };
+    m.targets = ["Мережа Жирафа", "Zebra", "Zebra Fish", "7"].map(target).into();
+    let strict = crate::redact::Redactor::new(RedactionLevel::Strict, std::slice::from_ref(&s));
+    for (raw, want) in [
+        ("мережа ЖИРАФА впала", "[hidden-ssid] впала"),
+        ("ssid zebra fish, then Zebra", "ssid [hidden-ssid], then [hidden-ssid]"),
+        ("Zebras stay, narwhalом is hidden", "Zebras stay, [host]ом is hidden"),
+        ("7 drops near the Router", "7 drops near the [point]"),
+    ] {
+        assert_eq!(strict.free_text(raw), want, "{raw}");
+    }
+    assert_eq!(strict.text("The router did not answer narwhal."), "The router did not answer [host].");
+}

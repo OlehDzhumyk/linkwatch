@@ -146,6 +146,48 @@ async fn support_report_endpoint_formats_and_redaction() {
     assert!(!raw_html.contains("<script"), "{raw_html}");
 }
 
+/// Task 0763: a request of the owner without `redact` gets a strict pack for a reader outside the
+/// home, in every format; a named level wins.
+#[tokio::test]
+async fn a_support_report_without_redact_is_strict_for_the_provider_and_the_landlord() {
+    let d = tempfile::tempdir().unwrap();
+    let now = chrono::Utc::now();
+    let h = chrono::TimeDelta::hours;
+    let meta = crate::model::SessionMeta {
+        host: "narwhal-pc".into(),
+        note: Some("Lynx Attic, router 192.168.77.1, on narwhal-pc".into()),
+        ..meta_at("s1", Some("Lynx Attic"), now - h(8))
+    };
+    write_session(d.path(), &meta, now - h(6), None);
+    let (addr, stop) = start(Live::new(), d.path().to_path_buf(), None).await;
+    // (the query, the level of the pack)
+    let rows = [
+        ("", "strict"),
+        ("&audience=isp", "strict"),
+        ("&audience=landlord", "strict"),
+        ("&audience=admin", "standard"),
+        ("&audience=isp&redact=standard", "standard"),
+        ("&audience=landlord&redact=none", "none"),
+        ("&audience=admin&redact=strict", "strict"),
+    ];
+    for (query, level) in rows {
+        for format in ["json", "text", "md", "html"] {
+            let (code, body) = get(addr, &format!("/api/support-report?sessions=s1&format={format}{query}")).await;
+            assert_eq!(code, 200, "{query} {format}: {body}");
+            if format == "json" {
+                assert_eq!(json(&body)["redaction"], level, "{query}");
+            }
+            let shown = ["Lynx", "192.168.77", "narwhal"].map(|v| body.contains(v));
+            if level == "strict" {
+                assert_eq!(shown, [false; 3], "{query} {format}: {body}");
+            } else if format != "text" {
+                assert_eq!(shown, [true; 3], "{query} {format}: {body}"); // the ticket text has no notes
+            }
+        }
+    }
+    let _ = stop.send(());
+}
+
 /// A comparison and a support pack read several whole sessions. They take turns with every other
 /// request of that kind (`report_build`): the analyzers of parallel requests would add up in
 /// memory on a small device.

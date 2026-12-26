@@ -51,7 +51,7 @@ fn a_before_after_check_keeps_the_signal_when_the_cable_is_equal_or_lower() {
     for (case, eth, wifi, pct) in [("a tie", 100.0, 100.0, "100.00"), ("a lower cable", 99.9, 100.0, "99.90")] {
         let sessions = [at("a", 100.0, 99.0, -80.0), later(at("b", eth, wifi, -60.0))];
         let input = SupportInput { sessions: &sessions, site: None, router_audit: None, cve: None, router_log: &[] };
-        let p = build_pack(&input, &SupportOpts::default());
+        let p = build_pack(&input, &SupportOpts { redaction: Some(RedactionLevel::Standard), ..Default::default() });
         let want =
             format!("Before/After check (kitchen): availability 99.00% → {pct}%, outages 0 → 0, Wi-Fi -80 → -60 dBm, retries 12 → 12/min.");
         assert!(p.findings.contains(&want), "{case}: {:#?}", p.findings);
