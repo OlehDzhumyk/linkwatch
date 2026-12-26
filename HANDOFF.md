@@ -6,7 +6,7 @@
 Updated: 2026-12-26 by coordinator thread 15 (wave closed)
 
 ## 1. State
-- No code worker runs. Full CI: see the last lines of `.git/handover/finish-2026-12-26.log` — last release: v1.1.1
+- No code worker runs. Full CI green: ab897cc4 (2026-12-26), pushed — last release: v1.1.1
 - TWO code-writing workers at a time (owner 2026-12-25): one on collectors, one on small independent tasks; a round 2 counts too. Opus 5.6. Other rules: `docs/process/coordinator.md`. No neon quota: Opus reviews.
 - Owner: work until the backlog is empty; `ak self-update` is allowed.
 - NOT without the owner's word: tag, release, lab update, recording, deploy, GitHub setting, `maintain` pass.
