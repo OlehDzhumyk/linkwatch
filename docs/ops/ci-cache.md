@@ -4,9 +4,10 @@ Task 0214. File: `.github/workflows/ci.yml`. `release.yml` has no cache and does
 
 ## Jobs
 
-`test` (format, clippy, tests, gates) and `static` (musl release builds for amd64 and arm64,
-Debian packages) run in parallel. Before 0214 one job did both: median 402 s, of which the
-static builds were 237-305 s. The run time is now the longer of the two jobs.
+`test` (format, clippy, tests, size ratchet) and `static` (musl release builds for amd64 and
+arm64, Debian and rpm packages) run in parallel. Before 0214 one job did both: median 402 s, of
+which the static builds were 237-305 s. The file has more jobs that run beside these two, for
+example `gates` (the scenario tables against the tests).
 
 ## Cache design
 
