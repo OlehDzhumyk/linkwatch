@@ -6,6 +6,9 @@ project.name = "linkwatch"
 
 # the branch that the coordinator merges into
 project.main_branch = "master"
+ui.dir = "docs/ui"
+ui.platforms.web.tests = ["src/web/ui/test/*.mjs", "scripts/check-ui.mjs", "crates/lw-web/src/**/*.rs"]
+ui.platforms.web.test_name = '^\s*(?:export )?(?:pub(?:\([a-z]+\))? )?(?:async )?(?:function|fn) (\w+)'
 
 # Pattern ratchet (tasks 0257, 0258; was tools/pattern-ratchet.py, tasks 0157, 0173). Baseline:
 # ratchet-baseline.toml (`ak ratchet update` lowers it). Exception on a line:
