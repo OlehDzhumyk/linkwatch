@@ -42,7 +42,7 @@ pub fn read_with(iface: &str, v6: bool) -> Option<LinkState> {
         ipv4,
         prefix_len,
         gateway,
-        // Counters since boot, only for a person who reads the line: a failed read is 0. The traffic
+        // Counters since the kernel made the interface, only for a person who reads the line: a failed read is 0. The traffic
         // of a tick comes from `counters::Counters`, which knows "not read".
         rx_bytes: read_u64(&base.join("statistics/rx_bytes")).unwrap_or(0),
         tx_bytes: read_u64(&base.join("statistics/tx_bytes")).unwrap_or(0),
@@ -65,7 +65,7 @@ fn is_up(base: &Path, carrier: bool) -> bool {
     flags & IFF_UP != 0 && (operstate == "up" || (operstate == "unknown" && carrier))
 }
 
-/// Packets received on `iface` since boot.
+/// Packets received on `iface` since the kernel made the interface.
 pub fn rx_packets(iface: &str) -> Option<u64> {
     if !valid_name(iface) {
         return None;

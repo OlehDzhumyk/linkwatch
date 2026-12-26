@@ -36,6 +36,9 @@ the version when the full parse fails). Every reader applies it: the full load, 
 the line count of the cap (`session::Capped`), the hop seed and the web endpoints. A newer line
 is never counted as a kept line.
 
+The unit, the base, the period, the form of "not read" and the first reader of each stored value: one row in
+`crates/lw-model/src/catalogue/` (task 0864). A field without a row fails a test.
+
 - A new field is `Option` or `#[serde(default)]`. A reader ignores fields it does not know, so
   old and new lines of the same version load in both directions. No version step.
 - A new value of a stored enum needs a form that old readers can read: an old value and a new field beside
