@@ -3,14 +3,15 @@
 //! A line is that of the adapter when its number is in `device/msi_irqs` of the interface, or else when its only driver
 //! name is the name of the interface, alone or with a queue (`eth0`, `eth0-rx-1`). A line that devices share says nothing
 //! about one of them. `lan-2` can be a queue of `lan` or another interface: when this host has both, the line is of
-//! neither, and the sum of each of them is not known.
+//! neither, and the sum of each of them is not known. An interface without `device` (veth, bridge) has no interrupts: in a
+//! container the line `eth0` can be that of the computer.
 //!
 //! | Case | Stored | `not_seen` |
 //! |---|---|---|
 //! | First read | `count` 0 | - |
 //! | More interrupts | `count`, and the CPU with the most | - |
 //! | The same | an empty group | - |
-//! | No line of the adapter, one that another interface can also own, or no file | an empty group | `<iface>:interrupts` |
+//! | No `device`, no line of the adapter, one that another interface can also own, or no file | an empty group | `<iface>:interrupts` |
 //! | Other lines, other CPUs, another adapter, or a lower counter | an empty group | `<iface>:interrupts` |
 //! | No such interface now | no group | `<iface>` |
 
@@ -55,6 +56,9 @@ impl IrqRead {
                 return Ok(found);
             }
             let others = of_host.as_ref().map_err(|e| *e)?;
+            if !sys::exists(&root.join("sys/class/net").join(iface).join("device")) {
+                return Err(io::ErrorKind::NotFound);
+            }
             let shared = |r: &Row| others.iter().any(|o| o != iface && r.can_be_of(o));
             if rows.iter().any(|r| r.can_be_of(iface) && shared(r)) {
                 return Err(io::ErrorKind::NotFound);

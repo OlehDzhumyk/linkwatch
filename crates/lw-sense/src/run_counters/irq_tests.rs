@@ -91,7 +91,9 @@ fn a_line_is_found_by_the_exact_name_and_never_by_a_part_of_it() {
 fn grown<const N: usize>(paths: [&str; N], others: &[&str], names: &[&str]) -> [Option<u64>; N] {
     let t = Tree::new();
     others.iter().for_each(|o| t.put(&format!("sys/class/net/{o}/ifindex"), "90\n"));
-    paths.iter().for_each(|p| t.put(&format!("sys/class/net/{p}/ifindex"), "91\n"));
+    for file in ["ifindex", "device/uevent"] {
+        paths.iter().for_each(|p| t.put(&format!("sys/class/net/{p}/{file}"), "91\n"));
+    }
     let mut c = Collector::new(&t.0, paths.map(String::from).to_vec());
     let mut read = |times: u64| {
         let counts: Vec<[u64; 1]> = (1..=names.len() as u64).map(|irq| [1_000 + irq * times]).collect();
@@ -124,6 +126,42 @@ fn a_line_that_two_interfaces_can_own_is_not_known() {
     assert_eq!(grown(["lan"], &["lan_b"], &["lan_b:tx"]), [None]);
     assert_eq!(grown(["eth1", "eth10", "eth1.5"], &[], &["eth1-rx-0", "eth10-rx-0", "eth1.5-rx-0"]), [Some(1), Some(2), Some(3)]);
     assert_eq!(grown(["PCI"], &[], &["nvme0q1"]), [None], "the name of the controller is not that of a driver");
+}
+
+/// H3: in a container `eth0` is a veth, and the file can show the line `eth0` of the computer.
+#[test]
+fn an_interface_without_a_device_never_gets_a_line_by_its_name() {
+    // (the interface has `device`, the driver name of the line, the line is its own). None of them has `msi_irqs`.
+    let cases = [
+        (false, "eth0", false),
+        (false, "eth0-rx-0", false),
+        (true, "eth0", true),           // an ARM board
+        (true, "xhci_hcd:usb1", false), // a USB adapter
+    ];
+    for (device, name, mine) in cases {
+        let t = Tree::new();
+        if !device {
+            t.remove("sys/class/net/eth0/device");
+        }
+        let mut c = eth0(&t);
+        t.put("proc/interrupts", &table(&[0], &[(16, &[5], name)]));
+        assert_eq!(round(&mut c, 1), if mine { first() } else { unknown() }, "{name}, device: {device}");
+        t.put("proc/interrupts", &table(&[0], &[(16, &[9], name)]));
+        assert_eq!(round(&mut c, 2), if mine { got(4, 0, 100.0) } else { unknown() }, "{name}, device: {device}");
+    }
+}
+
+/// Without the list of the interfaces nobody knows if another one owns the line. That is the cause, and not "no such line".
+#[test]
+fn a_failed_list_of_the_interfaces_is_not_an_empty_list() {
+    let t = Tree::new();
+    let mut c = eth0(&t);
+    // A file in place of the directory fails for root too.
+    t.remove("sys/class/net");
+    t.put("sys/class/net", "");
+    c.read(S);
+    let causes: Vec<_> = c.interrupts().into_iter().map(|(_, r)| r.map_err(|e| e.kind())).collect();
+    assert_eq!(causes, [Err(ErrorKind::NotADirectory)]);
 }
 
 /// H1, H3: the adapter comes back with new numbers, a CPU goes off, or a counter starts again.

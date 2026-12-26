@@ -78,6 +78,7 @@ impl Tree {
         let base = "sys/class/net/eth0";
         self.put(&format!("{base}/ifindex"), &format!("{ifindex}\n"));
         self.put(&format!("{base}/carrier_changes"), &format!("{n}\n"));
+        self.put(&format!("{base}/device/uevent"), "DRIVER=planted\n");
         self.put(&format!("{base}/speed"), "1000\n");
         self.put(&format!("{base}/duplex"), "full\n");
         for name in ["rx_errors", "tx_errors", "rx_dropped", "tx_dropped", "rx_crc_errors", "rx_frame_errors"] {

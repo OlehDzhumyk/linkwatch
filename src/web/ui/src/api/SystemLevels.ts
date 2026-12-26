@@ -33,8 +33,9 @@ swap_total_kb?: number,
 swap_used_kb?: number, 
 /**
  * Reads that the block device with the session completed, of all programs (`/proc/diskstats`). For this and the next
- * three: a session on tmpfs, btrfs or overlay has no such line, and a disk with `queue/iostats` = 0 has only zeros, so
- * they are not known.
+ * three: a session on tmpfs, btrfs or overlay has no such line, and a disk with `queue/iostats` = 0 from the start has
+ * only zeros, so they are not known. When the count is turned off later, the totals stay: that reads as "did not
+ * change".
  */
 disk_reads?: number, 
 /**

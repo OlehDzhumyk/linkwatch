@@ -59,8 +59,9 @@ pub struct CpuCounters {
 /// those with the name of the interface.
 ///
 /// An empty group says that no interrupt came, if `not_seen` does not have `<iface>:interrupts`. With that name the
-/// count is not known: no line of the adapter (for example a USB adapter, whose interrupts are those of the USB
-/// controller), a line that another interface of this host can also own (`lan-2` beside `lan`), other lines or CPUs than at the read before, or a lower counter. In a line without `secs` `count` is 0:
+/// count is not known: an interface without a device (veth, bridge), no line of the adapter (for example a USB adapter,
+/// whose interrupts are those of the USB controller), a line that another interface of this host can also own (`lan-2`
+/// beside `lan`), other lines or CPUs than at the read before, or a lower counter. In a line without `secs` `count` is 0:
 /// the comparison starts there.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
@@ -126,8 +127,9 @@ pub struct SystemLevels {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub swap_used_kb: Option<u64>,
     /// Reads that the block device with the session completed, of all programs (`/proc/diskstats`). For this and the next
-    /// three: a session on tmpfs, btrfs or overlay has no such line, and a disk with `queue/iostats` = 0 has only zeros, so
-    /// they are not known.
+    /// three: a session on tmpfs, btrfs or overlay has no such line, and a disk with `queue/iostats` = 0 from the start has
+    /// only zeros, so they are not known. When the count is turned off later, the totals stay: that reads as "did not
+    /// change".
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub disk_reads: Option<u64>,
     /// Milliseconds that these reads took, the wait in the queue included, the sum of all reads: with many at the same time

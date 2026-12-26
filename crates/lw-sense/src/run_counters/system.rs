@@ -6,7 +6,8 @@
 //! | Not due in this round | no group | - |
 //! | A level with a value | the value, 0 also | - |
 //! | A change (`disk_*`) | by the table in `transport.rs`, against the round before that was due | by the same table |
-//! | The disk line has only zeros (`queue/iostats` = 0): the kernel does not count | no `disk_*` | the names |
+//! | The disk line has only zeros (`queue/iostats` = 0 from the start) | no `disk_*` | the names |
+//! | The count of the disk was turned off later: its totals stay | as "did not change" | - |
 //! | No file, no right, or no such value; the session is on tmpfs, btrfs or overlay, which have no line in `diskstats` | no field | the name |
 //!
 //! The name of the disk is only used to find its error count. It is in no record.

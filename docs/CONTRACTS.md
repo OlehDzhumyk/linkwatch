@@ -153,7 +153,8 @@ is never counted as a kept line.
     busy time, and `guest` counts one time. After a CPU went off or came back, each share is not known for one line.
     `net_softirqs_busiest_pct` is a part of `net_softirqs`; it is absent with it and is never in `not_seen`.
   - `interrupts` has the lines of `/proc/interrupts` that `msi_irqs` of the adapter names, or else those with its whole name,
-    alone or with a queue (`eth0-rx-1`). When another interface of the host can also own such a line (`lan-2` beside `lan`), the
+    alone or with a queue (`eth0-rx-1`). Names count only for an interface with `device` in `/sys/class/net`: the line `eth0` in
+    a container can be that of the computer. When another interface of the host can also own such a line (`lan-2` beside `lan`), the
     count of both is not known. `<iface>:interrupts` in `not_seen` is
     "not known", never 0: the interrupts of a USB adapter are those of the USB controller, which other devices share. Two ports
     of one PCI device can share a count. An adapter under load can work without interrupts (NAPI), so 0 is no fault.

@@ -5,8 +5,9 @@
 //! `task_context_switch_counts` of Linux 6.12; the test `the_kernel_gives_two_values_of_the_main_thread_only`), so these two
 //! are read for each thread.
 //!
-//! The rows of the table in `transport.rs` apply. The change of a value of the threads is the sum over the threads of now:
-//! a thread that is new since the read before gives its whole value, and one that ended gives nothing.
+//! The rows of the table in `transport.rs` apply. The change of a value of the threads is the sum over the threads that this
+//! read and the read before both have: a new thread gives nothing in its first read, and one that ended gives nothing. The
+//! table is at `threads_between`.
 
 use super::change;
 use super::sys;

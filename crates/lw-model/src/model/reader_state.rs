@@ -75,7 +75,8 @@ pub enum ReaderName {
     /// The swap lines of `/proc/meminfo`: `swap_total_kb` and `swap_used_kb` in `system`.
     Swap,
     /// The line of the disk with the session in `/proc/diskstats`: `disk_*` in `system`. `no_source`: the file system has no
-    /// such line, as tmpfs, btrfs and overlay, or the kernel does not count for this disk.
+    /// such line, as tmpfs, btrfs and overlay, or the kernel never counted for this disk
+    /// (`queue/iostats` = 0 from the start). When the count is turned off later, the state stays `on`.
     SessionDisk,
     /// The error count of ext4: `fs_errors` in `system`. `no_source`: another file system.
     FsErrors,
