@@ -148,16 +148,16 @@ MT5 needs two runs: the daemon as root, and with `UserName`. Compare the router 
 | WF2, WF4 | 0681 | Fallback for the signal; do not use `current_connection` |
 | WF16, WF17 | 0680 | v0 is the base. Host TCP counters are possible |
 
-**Open decision, root or not (MF6, MF16, MF38):** PM D1 says "a LaunchDaemon". `launchd` runs it as root if `UserName` is absent.
+**Root or not (MF6, MF16, MF38). Decided by the owner, 2026-12-23: the macOS service runs as its own user ([task 0757](../../tasks/0757-one-crate-for-system-calls-and-macos-link.md)).** PM D1 says "a LaunchDaemon". `launchd` runs it as root if `UserName` is absent.
 Recommendation: **an own user with `UserName`.** The program has a web page and reads data from the network, so root is a risk.
 Cost: no host TCP counters and no IPv6 path MTU; they are `permission`. Risk: the second-hand report in MF35.
 If MT5 shows that `UserName` loses the local network, root is the fallback.
 
-**Open decision, `unsafe`:** the workspace forbids `unsafe` (`Cargo.toml`, `unsafe_code = "forbid"`). No platform document names this limit for macOS or Windows.
+**`unsafe`. Decided by the owner, 2026-12-23: one small crate may use it ([task 0757](../../tasks/0757-one-crate-for-system-calls-and-macos-link.md)). The ADR is open.** the workspace forbids `unsafe` (`Cargo.toml`, `unsafe_code = "forbid"`). No platform document names this limit for macOS or Windows.
 - Possible with the safe functions of `nix` 0.32 and `socket2` 0.6.5 (read, not compiled): bind by index, the echo with its IP header (the TTL is in it), `IP_DONTFRAG`, the clocks, the route socket, the addresses.
 - Not possible: each `sysctl` (byte counters, boot id), `SIOCGIFMEDIA`, `TCP_CONNECTION_INFO`, IOKit, CoreWLAN, the CPU load, and each Windows function of `windows-sys`. The kernel event socket gives nothing until an `ioctl` sets its filter.
 
-Recommendation: **one small adapter crate that may use `unsafe`**, all other crates stay as they are. It needs an ADR and the yes of the owner. Other way: safe crates of other authors; they were not examined.
+Recommendation: **one small adapter crate that may use `unsafe`**, all other crates stay as they are. It needs an ADR (task 0757). Other way: safe crates of other authors; they were not examined.
 
 ## 6. Not verified
 

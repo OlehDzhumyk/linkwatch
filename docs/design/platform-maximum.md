@@ -1,8 +1,9 @@
 # The most from each platform (spec for task 0640)
 
-Status: accepted, 2026-12-22: the owner asked for all data of each platform; the coordinator reads that as D1 to D4 option a. D5 (a Windows computer) is open. Task: [tasks/0640](../../tasks/0640-spec-the-most-from-each-platform.md).
+Status: accepted, 2026-12-22: the owner asked for all data of each platform; the coordinator reads that as D1 to D4 option a. D5 (a Windows computer): none now (section 11). Task: [tasks/0640](../../tasks/0640-spec-the-most-from-each-platform.md).
 It extends [platform-signals.md](platform-signals.md): that document says what happens when a signal is missing, this one
 says which sources each platform has. Code citations are for master `112f9320`.
+State of 2026-12-26: L1 (0649), L2 (0650) and L4 (0685) are built. L3 is 0651; L5 and L6 are 0686.
 Proved and refuted facts, first versions and rights (2026-12-23): [platform-facts.md](platform-facts.md). If a fact differs, that file is correct.
 Dropped task ids in this file: 0407 is now 0678 and 0679; 0408 is now 0680 and 0681; 0653 is now 0685 and 0686.
 
@@ -57,7 +58,7 @@ EEE, CRC and the cable test. This section does not repeat them.
 
 ### 3.1 Sources that we do not read
 
-Status of each row: **documentation only** (kernel source). Nobody ran them.
+Status of each row when this spec was written: **documentation only** (kernel source). Nobody had run them. L1, L2 and L4 are read now.
 
 | # | Source | Question and conclusion | Rights, minimum | Load, privacy |
 |---|---|---|---|---|
@@ -121,7 +122,7 @@ A PC or laptop with a `mac80211` driver gains L1 to L4.
 1. Read first: L1, L2, L3. Then L4 (two more fields of a reply that we have). L5 and L6 last.
 2. Root or administrator rights: none of L1 to L6 needs them by the source that we read.
 3. Stays impossible for a normal service: which program loads the CPU of the access point, the radio of the router, and the
-   state inside the adapter firmware. Only the router log or a monitor-mode adapter (task 0559) helps.
+   state inside the adapter firmware. Only the router log or a monitor-mode adapter helps (task 0559 is dropped).
 
 ## 4. macOS
 
@@ -255,7 +256,7 @@ Needs more rights, so not in the base:
 
 | # | Name | Linux | macOS | Windows | Rule |
 |---|---|---|---|---|---|
-| 1 | router MAC | real | placeholder `02:00:00:00:00:00` (**ran**, one router; a constant in the source) | real (W10) | The placeholder is missing. It is never `same` and never `different`. `crates/lw-core/src/compare.rs:60` would say `same` today. |
+| 1 | router MAC | real | placeholder `02:00:00:00:00:00` (**ran**, one router; a constant in the source) | real (W10) | The placeholder is missing. It is never `same` and never `different`. Task 0648 (built) does this: a placeholder is read as missing (`crates/lw-core/src/target_network.rs`). |
 | 2 | retries | number of repeats (`tx retries`) | none | number of **frames** that needed one or more repeats [[w17]] | Do not compare. 1 frame with 5 repeats is 5 on Linux and 1 on Windows. |
 | 3 | signal quality | dBm of the last or of the average frame | dBm; path quality is another scale (M7) | dBm (`lRssi`), and 0 to 100 % that is -100 to -50 dBm [[w5]] | Compare only dBm, and only the change on each device. |
 | 4 | noise | dBm of the survey, by driver | dBm, method not documented | no field found | Do not compare. Use it for one device over time. |
