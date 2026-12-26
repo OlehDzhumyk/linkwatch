@@ -15,11 +15,14 @@
 //! The table changes no stored data: nothing in the program reads it yet.
 
 mod channel_load;
+mod counters;
+mod scan;
 #[cfg(test)]
 mod tests;
+mod wifi;
 
 /// All rows, one list for each record or part of a record.
-pub const PARTS: &[&[Row]] = &[channel_load::ROWS];
+pub const PARTS: &[&[Row]] = &[channel_load::ROWS, counters::ROWS, counters::PACKETS, scan::ROWS, wifi::ROWS];
 
 /// All rows.
 pub fn rows() -> impl Iterator<Item = &'static Row> {
@@ -40,8 +43,8 @@ pub struct Row {
     pub kind: Kind,
     pub unit: Unit,
     pub base: Base,
-    /// Each form in which the store says "not read" for this value. Empty only for `NotKnown` nothing: see
-    /// [`NotRead::Never`].
+    /// Each form in which the store says "not read" for this value, and each other meaning of an absent value. Never
+    /// empty: [`NotRead::Never`] says that there is no such form.
     pub not_read: &'static [NotRead],
     pub first_reader: FirstReader,
     pub source: Source,
@@ -112,6 +115,8 @@ pub enum Since {
     ReadBefore,
     /// The count of one bounded thing: one test, one trace, one event.
     ThisTask,
+    /// Another start. The text says which.
+    Other(&'static str),
     /// A total, and nothing says since when.
     NotKnown,
 }
@@ -195,7 +200,9 @@ pub enum Base {
     Field(&'static str),
     /// The base is used in the reader and is not stored. The text says what it is.
     NotStored(&'static str),
-    /// The code names no base.
+    /// The code names no counter that makes the value a share. The field at this path has the time that the value covers.
+    Time(&'static str),
+    /// The code names no base and no time.
     NotKnown,
 }
 
@@ -230,6 +237,8 @@ pub enum Period {
     Config(&'static str),
     /// A fixed number of seconds.
     Seconds(u32),
+    /// Another rule. The text says it.
+    Rule(&'static str),
     /// At a fixed time and only when something changed. The number is the seconds between two looks.
     ChangeLook(u32),
     /// When it happens.
@@ -258,7 +267,9 @@ pub enum NotRead {
     Null,
     /// The group around the field is absent: the read of the whole group failed, was not due, or has no source.
     NoGroup,
-    /// The field is absent and `counters.not_seen` has its name: the source is there, or was asked, and gave nothing.
+    /// The field or the group is absent because this line comes from a round that does not read it.
+    NotDue,
+    /// The field is absent and `counters.not_seen` has its name or the name of its source.
     NotSeenName,
     /// The field is absent and another field of the same line has the cause. The text is the path of that field.
     CauseIn(&'static str),
@@ -268,6 +279,8 @@ pub enum NotRead {
     NoComparison,
     /// The field is absent because the value did not change since the line before. This is a value, not "not read".
     AbsentUnchanged,
+    /// 0 in the first line of a run is no result: the comparison starts there. That line has no `secs`.
+    FirstIsZero,
     /// `false` is not written, so an absent field is false or not read.
     AbsentFalse,
     /// 0 is not written, so an absent field is 0 or not read.
