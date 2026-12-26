@@ -21,9 +21,11 @@ The DNS tests, the HTTP probe, the sweep and the load test come next. Without on
 - [ ] An owner that ends early or fails frees the lock. Test: a task that is dropped in the middle.
 - [ ] `calibrate` and `check --deep` are other processes. They ask the running service, or say "a test runs" and do not start. Test: service not running, service busy, service does not answer.
 - [ ] The brief has the context list of `docs/process/coordinator.md`. No web UI work.
+- [ ] (owner 2026-12-26, [docs/design/analysis-concept.md](../docs/design/analysis-concept.md) section 7, P1): each own action that sends traffic or uses the radio is stored as an interval: kind, path, start, end. Kinds: sweep, trace, path MTU, hop search, STUN, UPnP poll, DNS tests, speed test, scan, a `calibrate` request. An action that is cut off by a stop has a start and "end not known".
+- [ ] A guest and the provider pack see no address in it (test). The report has the bytes per day.
 
 ## How to check
 
 The tests, each red without the change; the checks of AGENTS.md "Verifying".
 
-Files you own: `crates/lw-run/src/speedtest_flag.rs` and its callers in `crates/lw-run/src/**`, `crates/lw-check/src/**` (only the question to the service), `docs/CONTRACTS.md`, `CHANGELOG.md`, `tasks/0760-*.md`
+Files you own: `crates/lw-model/src/model.rs`, `crates/lw-model/src/model/event_kind.rs`, new `crates/lw-model/src/model/own_activity.rs`, `crates/lw-store/src/evidence/redact/**`, `crates/lw-web/src/api/guest_view/**`, `testdata/compat/session-fields.txt`, `src/web/ui/src/api/**` (generated), `crates/lw-run/src/speedtest_flag.rs` and its callers in `crates/lw-run/src/**`, `crates/lw-check/src/**` (only the question to the service), `docs/CONTRACTS.md`, `CHANGELOG.md`, `tasks/0760-*.md`

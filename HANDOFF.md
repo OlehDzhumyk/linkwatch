@@ -17,7 +17,6 @@ Updated: 2026-12-26 by coordinator thread 14 (wave closed: 0856 and 0684 merged;
 ## 2. In flight
 | Task | Branch | T3 thread | Next action |
 |------|--------|-----------|-------------|
-| Analysis concept (owner 2026-12-25) | – | done | `.git/handover/analysis-concept-2026-12-25.md`; the owner answers its section 10 (section 4, row 20). After a yes: P1-P7 into the collector tasks |
 | 0600 analyzer reads the new signals (paused at 6c438ec1) | `t3/task-0600-1` | "0600" | after the collectors; review r2 has open musts. Plan: `.git/handover/report-0654.md` |
 | Trial of `ak ui` (`docs/ui/`) | `trial/ak-ui-docs` | – | not pushed; keep. Result: `.git/handover/ak-ui-trial-2026-12-25.md`; merge is allowed: 0855 |
 
@@ -27,11 +26,11 @@ Before a release read each `.git/handover/private-*.md` (router item: 0852; jour
 
 ## 3. Next (ordered)
 `depends` of a task wins. Conflicts between tasks: `docs/design/feature-map.md` section 3.
-0. 0855 (owner: yes, also for its three lines of `.agent-kit.toml`), then 0857 (before 0755).
+0. 0855 (owner: yes, also for its three lines of `.agent-kit.toml`), then 0857 (before 0755). Concept approved 2026-12-26: `docs/design/analysis-concept.md`. First its preparation: 0864, 0862, 0863, 0861, and the new boxes in 0669, 0688, 0760.
 1. Collectors: 0763 first (before 0670, 0673), 0844, 0643, 0651, 0669, 0670, 0671, 0673, 0674, 0760 (before 0672), 0762 (before 0686), 0847, 0688, 0692 (before 0682), 0686 (split it: heat and power; cable and bus; L5; L6). 0822 with the first collector that changes IPv6.
    Small: 0699, 0854, 0801, 0831, 0841, 0845, 0850, 0852, 0860, 0859 (before a release), 0858.
    Then one recording of 7 days on lab (0755); the owner names the day.
-2. Analysis (not before the concept): 0784, 0787, 0703, 0769, 0799, 0821, 0823, 0835.
+2. Analysis: 0865, 0866 (stop point), then 0629; 0784, 0787, 0703, 0769, 0799, 0821, 0823, 0835.
 3. Export for an AI (0820): postponed until the collectors are done. 0703 before 0632. 0701 before 0644 and before an analysis reads `adapter_at`.
 4. macOS: 0756, 0757, 0761, then 0678, 0679 after 0632, then 0689. CVE: 0705, 0620, 0621.
 5. Home device history 0691-0697 (ADR 0026); briefs exist for 0691, 0692, 0693.
@@ -45,8 +44,7 @@ Before a release read each `.git/handover/private-*.md` (router item: 0852; jour
 | 4 | Real computers: Windows (0680, 0681), cable (0221), Raspberry Pi and rpm host (0601), phone (0576) | wait |
 | 14 | Not chosen: GitHub protection of `master` and `v*` tags; `SECURITY.md`; a linter for promises without `await` | yes |
 | 19 | Plan editor: `docs/design/site-editor.md` section 12 and its mockup (0778, 0779, 0781-0783) | list first, then look, then the drawing |
-| 20 | Analysis concept, 5 questions: preparation P1-P7 now; kinds of a mark; no probabilities; repeats without a name; steps S2-S4 before 0629 | yes to all |
-| 6 | An older version of this file, in public git history, holds a Wi-Fi network name | leave history; no new names |
+| 20 | 6 | An older version of this file, in public git history, holds a Wi-Fi network name | leave history; no new names |
 
 ## 5. Known traps
 - `macos.yml` runs at 01:23 UTC, not for each push. A red run can mean "no runner": read the job `result`.

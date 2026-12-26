@@ -4,7 +4,7 @@ title: "One recording of 7 days proves the new collectors"
 status: blocked
 priority: p2
 size: s
-depends: 0667, 0670, 0671, 0672, 0674, 0643, 0651, 0668, 0669, 0673, 0682, 0684, 0686, 0688, 0762, 0763, 0841, 0844, 0847
+depends: 0667, 0670, 0671, 0672, 0674, 0643, 0651, 0668, 0669, 0673, 0682, 0684, 0686, 0688, 0760, 0762, 0763, 0841, 0844, 0847, 0861, 0862, 0863, 0864
 branch:
 ---
 
@@ -29,6 +29,7 @@ The owner accepted one recording of 7 days on the lab host after the last Linux 
 - [ ] 0841: a real reload of the driver on Wi-Fi shows the values of the ticks around it.
 - [ ] 0847: a station and survey answer of a real driver is a test input (no BSSID, no MAC); bytes per day of the station record; the class counts at the start of an association against `MIN_FRAMES_TO_JUDGE_CLASSES`.
 - [ ] 0852: the bytes of one hour, the time of `GetFirewallStatus` and of a real rule list, one run inside the systemd unit.
+- [ ] (owner 2026-12-26, [docs/design/analysis-concept.md](../docs/design/analysis-concept.md) section 7, P7): each new event of the recording has its row in the catalogue of 0864. A stored field with no row fails the test of 0864.
 
 ## How to check
 

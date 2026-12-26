@@ -24,6 +24,8 @@ Specification: [docs/design/lan-and-web-collection.md](../docs/design/lan-and-we
 - [ ] Collect only: no finding, no verdict, no web UI work. No golden file changes.
 - [ ] The brief has the context list of `docs/process/coordinator.md`; the row of this task in section 5 of the specification is the start.
 - [ ] A guest sees no new address, name or raw total (test).
+- [ ] (owner 2026-12-26, [docs/design/analysis-concept.md](../docs/design/analysis-concept.md) section 7, P2): a missing gateway or ISP hop result has a reason: "not sent" and "no answer" are different, and the target is known.
+- [ ] (owner 2026-12-26, [docs/design/analysis-concept.md](../docs/design/analysis-concept.md) section 7, P5): the change of the ISP hop is a typed event. The note text stays, so the analyzer and old sessions give the same result.
 
 ## How to check
 
