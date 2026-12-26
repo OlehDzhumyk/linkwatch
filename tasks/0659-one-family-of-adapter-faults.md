@@ -4,7 +4,7 @@ title: "An adapter that stops is one fault with one line, also when its driver r
 status: todo
 priority: p2
 size: m
-depends: 0650, 0656, 0600
+depends: 0650, 0656
 branch:
 ---
 
@@ -13,6 +13,8 @@ branch:
 A driver notices a stopped adapter only after a waiting time, and then it resets the adapter. So the reset comes 5 s or more after the start of the
 outage. The rule of today says "a consequence, not the cause" and blames the network. [docs/design/feature-interaction.md](../docs/design/feature-interaction.md): S3, X2, X3, X8.
 Step 1 of task 0600 must be merged first (not the whole task): it brings `driver_reset_soft`.
+
+Correction, 2026-12-26 (backlog check; it wins over the text of this file): start after step 1 of 0600 is merged (not after all of 0600).
 
 ## Done when
 

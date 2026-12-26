@@ -25,7 +25,7 @@ Specification: [docs/design/lan-and-web-collection.md](../docs/design/lan-and-we
 - [ ] Collect only: no finding, no verdict, no web UI work. No golden file changes.
 - [ ] The brief has the context list of `docs/process/coordinator.md`; the row of this task in section 5 of the specification is the start.
 - [ ] A guest sees no new address, name or raw total (test).
-- [ ] No value of this task enters the `standard` support report before 0763 is done (owner, 2026-12-25).
+- [ ] 0763 is done: the pack for `isp` and `landlord` is `strict`. A new address or name of this task is hidden at `strict` and has a test (owner, 2026-12-25).
 
 ## How to check
 

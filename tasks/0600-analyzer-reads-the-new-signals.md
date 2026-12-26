@@ -18,7 +18,7 @@ Do the four steps in this order, one branch per step. They change the same files
 no blind M7, no `t_vpn`, no `t_on_battery` (step 2); `t_antenna_imbalance` belongs to 0661, not here (step 3); no `f_cgnat` now (step 4).
 Order: step 1, then tasks 0656 and 0659, then step 3, step 2, step 4. Paused by the owner at 6c438ec1 (step 1).
 
-Correction, 2026-12-26 (backlog check; it wins over the text of this file): `station()` is now in `evidence/redact/wifi.rs`. The H6 line number of HOST-ISOLATION is old: search the row. Step 1 is on the branch `t3/task-0600-1`, not merged.
+Correction, 2026-12-26 (backlog check; it wins over the text of this file): do NOT build the blind M7, `t_vpn`, `t_on_battery`, `t_antenna_imbalance` and `f_cgnat`: feature-map K20 removed them. `station()` is now in `evidence/redact/wifi.rs`. The H6 line number of HOST-ISOLATION is old: search the row. Step 1 is on the branch `t3/task-0600-1`, not merged.
 
 ## Done when
 
