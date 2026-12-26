@@ -12,7 +12,7 @@ Canon commit: `808ddaf` (2026-12-07). Checked rows up to `e3848da` (`bbaa385`, `
 |---|---|---|
 | canon merge-agent and stop-verify scripts | `ak merge`, `ak hook stop` | agent-kit gives the same gates (owned files, report, review, tests, privacy) with one tool; linkwatch tests agent-kit |
 | AGENTS.md size advice | byte budget in the `context-bytes` gate (`.agent-kit.toml`) | a hard limit stops growth; canon `93c967e` is covered by it |
-| Second-family review on each branch | one reviewer for each branch | owner 2026-12-21: neon reviews branches; Opus 5.6 while neon has no quota |
+| Second-family review on each branch | one reviewer for each branch | owner 2026-12-26: Opus 5.6 reviews branches; one neon run on the risky paths at the end of a wave |
 | Docker rules in the template | volume `lw-target-local` only, one local-Docker worker | the laptop is shared with other projects and their containers |
 | `handoff-check.sh` check 4 counts lines before a "Counts" heading | counts every line | linkwatch has no "Counts" section (no hand counters, rule 9) |
 | scripts run with `bash` | copied scripts re-exec in bash when run with `sh` | briefs and CI run them with `sh`; dash on Linux fails on bash syntax |

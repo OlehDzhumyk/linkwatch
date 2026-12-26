@@ -24,7 +24,12 @@ themselves are in [AGENTS.md](../../AGENTS.md).
    merge, `ak merge` stops on a file outside "Files you own", a removed test, an empty branch, a
    raised ratchet baseline, or changed lint or compiler config (also `[lints]` in a Cargo.toml).
    An `--allow-*` flag only with the owner's yes. Such a branch goes back, not a fix on master (tests that pass are not proof of a mergeable change).
-5. **Who reviews a branch:** `gemini-4-neon`; while neon has no quota, a read-only Opus 5.6 reviewer takes its place (owner 2026-12-21).
+5. **Who reviews a branch** (owner 2026-12-26): a read-only Opus 5.6 reviewer, all rounds. `gemini-4-neon` does not review single branches.
+   At the end of a wave: ONE neon review of the joint diff of the risky paths (web access and sign-in, privacy and redaction, stored data and
+   retention, config, release scripts), from the last commit that neon reviewed (`HANDOFF.md`, "Pending") to the last merge. No risky change: no run.
+   Exception: a contract or a stored format on which the next task builds: neon reviews that branch before the next task starts.
+   A `CONFIRMED` must of neon after the merge is a task, and it blocks the next release. Neon finishes before a release. No quota: one
+   "Pending" line with the base commit; no Opus run in its place. If the `ak merge` gate asks for a second family: `ak review pending`.
    After every 4–5 merged branches, and before every release, run the `architecture-reviewer`
    and `quality-reviewer` agents (Opus, `.claude/agents/`) on the range. Fix must-fix findings
    before new work. Reviewers are read-only (no `Bash`): save the git output they need
@@ -43,17 +48,12 @@ themselves are in [AGENTS.md](../../AGENTS.md).
      finding goes to a follow-up task.
    - A large review report is a file, not text pasted by hand. This repository is public: run
      `ak privacy --staged` on the staged report, or keep the file under `.git/`.
-   - Second model family (read-only, the same brief): a branch on a risky path (web input and
-     auth, hooks and CI gates, the store format, exit codes, config) before its merge; a series
-     that changed contracts between branches: one pass on the joint diff before the push. Name the
-     model in `HANDOFF.md`; if it is not available, write "review pending: <model>" there and
-     never swap the model silently.
    - Model roles (owner rule, until 2027-01-02; then the owner
      decides again). `gemini-4-neon` (Antigravity, `thought_level: high`) is only for
-     cross-model work: the second-family review above (risky merges, before a release), an
+     cross-model work: the second-family review above (end of a wave, before a release), an
      independent review of a spec, or research that needs an independent view. Never use neon or
      any Antigravity model as a worker. Workers run on Opus 5.6 (owner 2026-12-22). Each `delegate_task` has `target.options.effort: "medium"`,
-     unless the brief names another level (owner 2026-12-24). Branch reviews: the first sentence of this rule.
+     unless the brief names another level (owner 2026-12-24). Branch reviews: Opus (first line of this rule).
 6. A behaviour change goes in its own branch with its golden diff explained (ADR 0003); show the
    explanation to the owner before merging.
 7. Deploy to lab from the GitHub release files, never by building on lab (ADR 0005). Never
