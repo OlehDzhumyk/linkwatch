@@ -3,10 +3,10 @@
 <!-- Read at the start of every session. Rewrite at the end of each wave, then run `ak handoff check`
      in the main checkout. Max 80 lines, 6000 bytes. No history: git, task files, CHANGELOG. -->
 
-Updated: 2026-12-26 by coordinator thread 14 (wave closed: 0856 and 0684 merged; clean-up of tasks and reviews)
+Updated: 2026-12-26 by coordinator thread 15 (wave runs: 0855 and 0864)
 
 ## 1. State
-- No code worker runs. Last full CI green: 2c99ed7a (2026-12-26), pushed; 0684 and 0856 are in it — last release: v1.1.1
+- Last full CI green: 2c99ed7a (2026-12-26), pushed; 0684 and 0856 are in it — last release: v1.1.1
 - The coordinator writes no code. TWO code-writing workers at a time (owner 2026-12-25): one on collectors, one on small independent tasks; a round 2 counts too. Opus 5.6 for both.
 - Rules for tests, merges, reviews and models: `docs/process/coordinator.md`. Neon has no quota: an Opus reviewer takes its place.
 - Owner 2026-12-24 and 2026-12-25: work until the backlog is empty; the coordinator may run `ak self-update`.
@@ -18,6 +18,8 @@ Updated: 2026-12-26 by coordinator thread 14 (wave closed: 0856 and 0684 merged;
 | Task | Branch | T3 thread | Next action |
 |------|--------|-----------|-------------|
 | 0600 analyzer reads the new signals (paused at 6c438ec1) | `t3/task-0600-1` | "0600" | after the collectors; review r2 has open musts. Plan: `.git/handover/report-0654.md` |
+| 0855 screen files of the web UI | `t3/task-0855` | "0855" | report, then review |
+| 0864 signal catalogue | `t3/task-0864` | "0864" | report, then review; next collector: 0862 |
 | Trial of `ak ui` (`docs/ui/`) | `trial/ak-ui-docs` | – | not pushed; keep. Result: `.git/handover/ak-ui-trial-2026-12-25.md`; merge is allowed: 0855 |
 
 CI hosts: `.git/handover/ci-hosts-lan.conf` (sugarlap first, then fox-lab). Lab does not record since 2026-12-22.
