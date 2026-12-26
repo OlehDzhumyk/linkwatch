@@ -496,3 +496,18 @@ async fn a_refused_trigger_leaves_no_start_and_the_next_scan_may_follow() {
     assert!(!scan_between(&ctx, WLX, s(100), s(110)), "no scan of ours was there");
     assert!(begin_own_scan(&ctx, WLX, s(101), OWN_SCANS_APART).is_some(), "no distance to a scan that did not run");
 }
+
+/// Task 0841: just after the listener opened, a scan of ours that runs longer than 6 s is a scan to its end.
+#[tokio::test]
+async fn our_long_scan_just_after_an_open_is_a_scan_to_its_end() {
+    let d = tempfile::tempdir().unwrap();
+    let (ctx, _stop) = ctx_on(d.path(), &["eth0"], Config::default()).await;
+    ctx.scans.reindex(HashMap::from([(WLX_IDX, WLX.to_string())]));
+    ctx.scans.opened(s(100));
+    ctx.scans.own_trigger(WLX, s(102));
+    note_own_start(&ctx, WLX, s(102));
+    listen_once(&ctx.scans, &mut Edge(ScanEdge::Start), || s(102)).unwrap();
+    listen_once(&ctx.scans, &mut Edge(ScanEdge::End), || s(111)).unwrap();
+    assert!(scan_between(&ctx, WLX, s(110), s(112)), "8 s after its start");
+    assert!(!scan_between(&ctx, WLX, s(112), s(113)), "after its end");
+}

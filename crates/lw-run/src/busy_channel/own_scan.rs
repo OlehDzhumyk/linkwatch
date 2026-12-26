@@ -56,7 +56,8 @@ pub(crate) fn note_own_start(ctx: &Ctx, w: &str, mono: Duration) {
 /// `scan` listener only our own scans are known.
 pub(super) fn scan_between(ctx: &Ctx, w: &str, from: Duration, to: Duration) -> bool {
     let ours = ctx.live.read(|s| s.scan_log.get(w).and_then(|l| l.own_start()));
-    ours.is_some_and(|t| t <= to && t + limits::OWN_SCAN_WAIT >= from) || ctx.scans.of_tick(from, to).of(w).flatten().is_some()
+    let heard = ctx.scans.of_tick(from, to);
+    ours.is_some_and(|t| t <= to && t + limits::OWN_SCAN_WAIT >= from) || heard.ours(w) || heard.of(w).flatten().is_some()
 }
 
 /// The results of a scan of ours: the security check, the live view and the record.

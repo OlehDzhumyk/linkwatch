@@ -194,14 +194,15 @@ mod tests {
         crate::prepare(d.path(), &synth::meta("s1", at(0)), &Host(now)).unwrap().info.gap_s
     }
 
-    /// The last sign is the heartbeat, or a line 9 s after it; the start is 3 s after the last sign.
+    /// The last sign is the heartbeat, or a line 9 s after it; the start is 3 s after the last sign (30 s in
+    /// one row).
     /// Steps and sleeps of all orders. Columns: the gap with a heartbeat of this version, with an old
     /// one, and with an old one when the host never slept before it.
     #[test]
     fn the_gap_of_a_restart_is_true_or_absent() {
         const H8: i64 = 8 * HOUR;
         type Row<'a> = (&'a str, &'a [Do], [Option<f64>; 3]);
-        let (t, none, slept) = (Some(3.0), None, Some(3.0 + H8 as f64));
+        let (t, none, slept, awake) = (Some(3.0), None, Some(3.0 + H8 as f64), Some(30.0));
         let rows: &[Row] = &[
             ("heartbeat last, no step", &[Wait(3)], [t, t, t]),
             ("heartbeat last, step back", &[Step(-HOUR), Wait(3)], [t, none, t]),
@@ -209,6 +210,8 @@ mod tests {
             ("heartbeat last, sleep", &[Sleep(H8), Wait(3)], [slept, none, slept]),
             ("heartbeat last, sleep and step back", &[Sleep(H8), Step(-HOUR), Wait(3)], [slept, none, none]),
             ("heartbeat last, sleep and step forward", &[Step(HOUR), Sleep(H8), Wait(3)], [slept, none, none]),
+            // The line that the heartbeat is written with has its clocks: the heartbeat is the last sign, with its boot clock.
+            ("line of the heartbeat, sleep and step back", &[Line, Sleep(H8), Step(-HOUR), Wait(3)], [slept, none, none]),
             ("line, no step", &[Wait(9), Line, Wait(3)], [t, t, t]),
             ("step +3 s, line", &[Step(3), Wait(9), Line, Wait(3)], [t, t, t]),
             ("step -3 s, line", &[Step(-3), Wait(9), Line, Wait(3)], [t, t, t]),
@@ -226,8 +229,11 @@ mod tests {
             ("line, sleep, step back", &[Wait(9), Line, Sleep(H8), Step(-HOUR), Wait(3)], [none, none, none]),
             ("step back, line, sleep", &[Step(-HOUR), Wait(9), Line, Sleep(H8), Wait(3)], [slept, none, slept]),
             ("step forward, line, sleep", &[Step(HOUR), Wait(9), Line, Sleep(H8), Wait(3)], [slept, none, slept]),
+            ("sleep, line, sleep", &[Sleep(H8), Wait(9), Line, Sleep(HOUR), Wait(3)], [Some(3.0 + HOUR as f64), none, none]),
             ("sleep, step, line, sleep", &[Sleep(H8), Step(5), Wait(9), Line, Sleep(HOUR), Wait(3)], [none, none, none]),
             ("steps back and forward around the line", &[Step(-5), Wait(9), Line, Step(5), Wait(3)], [t, none, t]),
+            // The wall time since the line is 25 s, less than the host was awake.
+            ("small steps that undo each other around the line", &[Step(5), Wait(9), Line, Step(-5), Wait(30)], [awake, none, awake]),
             ("steps that undo each other around the line", &[Step(HOUR), Wait(9), Line, Step(-HOUR), Wait(3)], [t, none, t]),
         ];
         let mut wrong = Vec::new();

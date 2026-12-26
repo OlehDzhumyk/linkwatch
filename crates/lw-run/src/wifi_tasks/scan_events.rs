@@ -9,6 +9,7 @@
 //!
 //! | what happened | the watch |
 //! |---|---|
+//! | a new index that the listener did not see yet | the tick sees it: not known for this path |
 //! | an adapter is away | not known for its path; the other paths go on |
 //! | an adapter is back, or a path is new | down for all paths, until the group is open again; then as after each open |
 //! | the same, and the open fails | down; the listener ends, and the supervisor starts it again |
@@ -22,8 +23,9 @@ use wifi::ScanEvent;
 
 mod limits {
     use std::time::Duration;
-    /// How often the index of each path is looked at. A tick (1 s) that ends before the look can say "no scan"
-    /// after a reload, so the look comes at each receive that gave nothing.
+    /// How often the index of each path is looked at. After a reload each scan until the look is lost, so the look
+    /// comes at each receive that gave nothing. A tick that ends before it checks the index itself
+    /// ([`ScanWatch::of_tick`]).
     pub(super) const LOOK: Duration = Duration::from_millis(500);
 }
 
@@ -57,13 +59,14 @@ fn scan_events_blocking(ctx: Ctx) -> anyhow::Result<()> {
 
 /// The listener with its open group. `None`: the stop request came first. `now_ns`: the monotonic time, read after
 /// the open.
-fn start<I: Fn(&str) -> IfaceIndex, S: GroupSource<Event = ScanEvent>>(
+fn start<I: Fn(&str) -> IfaceIndex + Clone + Send + Sync + 'static, S: GroupSource<Event = ScanEvent>>(
     ctx: &Ctx,
     index: I,
     open: impl FnMut() -> anyhow::Result<S>,
     sleep: impl FnMut(Duration) -> bool,
     now_ns: impl Fn() -> u64,
 ) -> Option<Listener<I, S>> {
+    ctx.scans.check_with(index.clone());
     let (paths, from) = group::start(ctx, RULE, index, open, sleep)?;
     ctx.scans.reindex(paths.present());
     let known_from = Some(opened(ctx, now_ns()));
@@ -125,14 +128,16 @@ impl<I: Fn(&str) -> IfaceIndex, S: GroupSource<Event = ScanEvent>> Listener<I, S
             watch.reindex(self.paths.present());
         }
         let look = self.paths.look(ctx, self.src.idle, now);
+        if matches!(look, Look::Wait | Look::Reopen) {
+            // Before the new map: a tick in between would find its index in the map and say "no scan".
+            watch.set_up(false);
+        }
         if look != Look::NotDue {
             watch.reindex(self.paths.present());
         }
         match look {
-            Look::NotDue => {}
-            Look::Wait => watch.set_up(false),
+            Look::NotDue | Look::Wait => {}
             Look::Reopen => {
-                watch.set_up(false);
                 self.paths.reopen(&mut self.src.from).inspect_err(|e| warn!("scan listener not open again: {e:#}"))?;
                 self.known_from = Some(opened(ctx, now_ns()));
             }

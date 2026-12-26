@@ -24,11 +24,12 @@ impl TickFacts {
     /// scan by another program is a scan too (task 0220), but only while the path has link: on
     /// a lost link the supplicant rescans to reconnect, a result of the outage, not its cause
     /// (review 0220-i2 r1 f1). Our own scan counts always. `scan_external` is the fact either
-    /// way; it is unknown when the listener does not know the interface.
+    /// way; it is unknown when the listener does not know the interface, and just after the listener
+    /// opened, also in a scan of ours that it heard (task 0841).
     pub(super) fn stamp(&self, s: &mut Sample) {
         s.speedtest_active = self.speedtest_iface.as_deref() == Some(s.iface.as_str());
         let heard = self.scans.of(&s.iface);
-        let ours = self.scanning.contains(&s.iface) || heard.flatten() == Some(false);
+        let ours = self.scanning.contains(&s.iface) || self.scans.ours(&s.iface);
         let linked = match &s.link {
             Some(l) => l.present && l.up && l.carrier,
             // Nobody read the link: only an answer from the internet says that the path had it.
