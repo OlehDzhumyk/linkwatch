@@ -109,7 +109,7 @@ pub(super) const LINK_ROWS: &[Row] = &[
     row("event.link_change.to.gateway", HOLDS, U::Address, B::None, LINK_ADDRESS, NONE, &LINK),
     row("event.link_change.to.rx_bytes", IFACE_TOTAL, U::Bytes, B::None, LINK_FALSE, NONE, &LINK),
     row("event.link_change.to.tx_bytes", IFACE_TOTAL, U::Bytes, B::None, LINK_FALSE, NONE, &LINK),
-    // `lw-run: tick/links.rs, link_key` does not compare the three IPv6 fields: a change of them alone writes no event.
+    // `lw-run: tick.rs, link_key` does not compare the three IPv6 fields: a change of them alone writes no event.
     row("event.link_change.to.ipv6", K::Event, U::Address, B::None, LINK_IPV6, NONE, &LINK),
     row("event.link_change.to.gateway6", K::Event, U::Address, B::None, LINK_IPV6, NONE, &LINK),
     row("event.link_change.to.ipv6_dad_failed", K::Event, U::YesNo, B::None, LINK_DAD, NONE, &LINK),
