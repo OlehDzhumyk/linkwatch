@@ -17,7 +17,7 @@ Updated: 2026-12-26 by coordinator thread 14 (wave closed: 0856 and 0684 merged;
 ## 2. In flight
 | Task | Branch | T3 thread | Next action |
 |------|--------|-----------|-------------|
-| Analysis concept (owner 2026-12-25) | – | – | ready to start: the documents are correct (0856 merged), the paths of `.git/briefs/analysis-concept.md` exist. Remove its DRAFT line, then Fable 5.2 (`claude-fable-5-2`, `high`), read-only. It must not see the audit |
+| Analysis concept (owner 2026-12-25) | – | "Analysis concept (Fable)" | runs; report `.git/handover/analysis-concept-2026-12-25.md`; show the owner its section 10. No audit for it |
 | 0600 analyzer reads the new signals (paused at 6c438ec1) | `t3/task-0600-1` | "0600" | after the collectors; review r2 has open musts. Plan: `.git/handover/report-0654.md` |
 | Trial of `ak ui` (`docs/ui/`) | `trial/ak-ui-docs` | – | not pushed; keep. Result: `.git/handover/ak-ui-trial-2026-12-25.md`; merge is allowed: 0855 |
 
@@ -27,7 +27,7 @@ Before a release read each `.git/handover/private-*.md` (router item: 0852; jour
 
 ## 3. Next (ordered)
 `depends` of a task wins. Conflicts between tasks: `docs/design/feature-map.md` section 3.
-0. The concept (section 2) and 0855 (owner: yes, also for its three lines of `.agent-kit.toml`), then 0857 (before 0755).
+0. 0855 (owner: yes, also for its three lines of `.agent-kit.toml`), then 0857 (before 0755).
 1. Collectors: 0763 first (before 0670, 0673), 0844, 0643, 0651, 0669, 0670, 0671, 0673, 0674, 0760 (before 0672), 0762 (before 0686), 0847, 0688, 0692 (before 0682), 0686 (split it: heat and power; cable and bus; L5; L6). 0822 with the first collector that changes IPv6.
    Small: 0699, 0854, 0801, 0831, 0841, 0845, 0850, 0852, 0860, 0859 (before a release), 0858.
    Then one recording of 7 days on lab (0755); the owner names the day.
@@ -57,8 +57,9 @@ Before a release read each `.git/handover/private-*.md` (router item: 0852; jour
 - The safety check of Claude Code blocks a bulk removal of worktrees: give the owner a list and the command.
 
 ## 6. Pending
+- Asked "Agent-kit ак ak" (2026-12-26): function length for all languages. Now only the full CI finds a function over 80 lines.
 - Trial: end-of-wave check, wave 1 of 3, lines found 10, true 10. Method and report target: `.git/handover/trial-end-of-wave-check.md`.
-- Before 0755: a real check of 0668 on a device (ICMP error on a ping socket, sleep, load); the CI container cannot do it. 
+- Before 0755: a real check of 0668 on a device (ICMP error on a ping socket, sleep, load); the CI container cannot do it.
 - When neon has quota: one cumulative review of the risky changes since 2026-12-19.
 - Briefs ready (`@BASE@` to fill) in `.git/briefs/`: 0643, 0678, 0691, 0692, 0693, 0784.
 - Last architecture pass: `.git/handover/arch-review-15.md` (base 26c2572c).
