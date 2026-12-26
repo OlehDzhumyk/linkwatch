@@ -2,6 +2,7 @@
 
 Status: built in part, in another form. Built: the owner token and the sign-in page (0439, 0440), pairing by code and QR and view-only access ([web-pairing.md](web-pairing.md)),
 own named keys with their own revocation (0565, 0566) and the page "Access" (0569). [home-mode.md](home-mode.md) (task 0564, ADR 0021) replaces §3 v2 and §5.
+Still a design: only the parts that are not built. History: §9 (except point 4) and §10. §4 has a note on the state today.
 Not built and no open task: the kind `api`, the audit log (§6), `[web] listen_interfaces` and `[web] hosts` (§7). Owner decisions of 2026-12-08 (task 0441) are
 final; this document builds on them. The 1.0 step: [web-token.md](web-token.md) (task 0440).
 
@@ -87,8 +88,8 @@ Why not a server session id: a session table is state that must survive restarts
 cleaned; the credential already is the session. With tens of credentials at most, the
 lookup cost is nothing.
 
-A 1.0 cookie made with the owner token keeps working after the v2 migration, because the
-owner entry keeps its secret.
+Today ([home-mode.md](home-mode.md) §4): each browser has its own key. An old cookie with the owner token
+gets a new `full` key. Old cookies end after 90 days.
 
 ## 5. Sign-in without sudo: one-time link or QR (first after 1.0)
 
@@ -141,9 +142,8 @@ The owner sees the new credential in the list and can revoke it.
    the visit. The owner's own devices stay signed in.
 3. **A lost phone**: the owner revokes "phone" in the UI. The phone's cookie fails at the
    next request.
-4. **Everything leaked**: `sudo linkwatch web token --new` replaces the owner secret. Other
-   named credentials stay; the owner revokes them in the UI or deletes the file and runs
-   `--new` (a fresh v1 file with one owner).
+4. **Everything leaked**: `sudo linkwatch web token --new` replaces the owner secret. A new
+   owner token ends every key, the `host` key too ([home-mode.md](home-mode.md) §4; ADR 0017).
 5. **Address change, internet outage, several networks**: the same as web-token.md §7; one
    difference: `listen_interfaces` (§7) can keep the guest network closed.
 

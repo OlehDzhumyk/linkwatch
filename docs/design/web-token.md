@@ -1,6 +1,7 @@
 # Web token: automatic token, device command, home-network listen (task 0440)
 
 Status: built (ADR 0014, tasks 0439 and 0440). ADR 0021 and [home-mode.md](home-mode.md) change parts of it.
+Contract: §2 to §6, where ADR 0021 and home-mode.md do not replace them. History: §9 and §10.
 Later work (named credentials, one-time links, audit log): [access-model.md](access-model.md).
 
 ## 1. Goal
@@ -73,10 +74,9 @@ Rules for the 1.0 reader (all tested, §8):
   is too wide they give `sudo chmod 0640 <file>`. For other bad files they advise `--new`. The
   `--new` question over a wrong owner or mode names that cause and its repair command.
 
-The cookie stays as 0439 made it: `linkwatch_token=<secret>`, 90 days, `HttpOnly`,
-`SameSite=Lax`, host-only (no `Domain`). The server matches the cookie value against every
-known secret in constant time. With more credentials later, the match also tells which
-credential signed in. So the cookie format does not change (access-model.md §4).
+The cookie keeps the name and the attributes of 0439: `linkwatch_token`, 90 days, `HttpOnly`,
+`SameSite=Lax`, host-only (no `Domain`). Its value is now the own key of the browser, not the
+owner token ([home-mode.md](home-mode.md) §4).
 
 ## 4. Install and upgrade behaviour
 
@@ -138,6 +138,8 @@ Do not send this token in a chat: whoever has it controls the measurement.
   listens. When only `127.0.0.1` answers, it prints the restart command and "After the restart,
   open ...". When the address does not answer within 1 s, it prints "unknown" and no address.
   When nothing listens, it prints the text of the other `web` commands (`src/cli/web_down.rs`, task 0830).
+- `--qr`: also shows a QR code of the sign-in address with the token, for a phone camera (task 0444).
+- `--quiet`: prints nothing on success (the package install uses it with `--new`). Errors still go to stderr.
 - No `--json` in 1.0 (no consumer yet).
 
 The sign-in page (0439 `TOKEN_COMMAND`) changes from `sudo grep token ...` to
@@ -202,12 +204,11 @@ it, **[not checked]** = not verified.
    5. Paste the token. The server sets the cookie for 90 days and opens the UI [code: 0439].
    On the device itself, `http://localhost:8080/` also works [code: `host_allowed`].
 2. **From a phone.** The same steps 3 to 5 on the phone. The person types the 26 lowercase
-   characters from the terminal [spec]. A terminal QR is owner question 1. Sign-in with a
-   one-time link or QR from a signed-in browser is the first item after 1.0 (access-model.md §5).
-3. **Where the QR appears and what it holds.** 1.0: no QR, unless the owner says yes to
-   question 1; then the device terminal shows a QR of `http://<address>:8080/?token=<secret>`
-   (the permanent owner token). After 1.0: a signed-in owner browser shows a QR of a one-time
-   link (access-model.md §5).
+   characters from the terminal [spec]. Or the person scans the terminal QR (`web token --qr`, 0444).
+   Approval of a new browser by code or QR is built too (0443, [web-pairing.md](web-pairing.md)).
+3. **Where the QR appears and what it holds.** `sudo linkwatch web token --qr` shows in the
+   terminal a QR of `http://<address>:8080/?token=<secret>` (the permanent owner token, task 0444).
+   One-time approval by QR is pairing ([web-pairing.md](web-pairing.md) §2).
 4. **How a person finds the address; what when it changes.** The command prints the IPv4
    address per interface and `<hostname>.local` [spec]. Other ways: the router's device list.
    `.local` works only when the device runs an mDNS responder; the package does not depend on

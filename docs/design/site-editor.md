@@ -1,6 +1,7 @@
 # Editor of the apartment plan
 
 Status: draft for the owner, 2026-12-23. No code exists. The web UI is built last (owner 2026-12-22).
+Tasks: 0780 (todo); 0778, 0779, 0781, 0782 and 0783 (blocked).
 Mockup: [site-editor.html](site-editor.html) (open the file in a browser). The numbers with "proposed" are not measured.
 
 ## Result in short

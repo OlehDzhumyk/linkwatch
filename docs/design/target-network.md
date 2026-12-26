@@ -1,6 +1,7 @@
 # 0442: the target network (design)
 
-Status: built (ADR 0015). Task: `tasks/done/0442-target-network.md`.
+Status: built (ADR 0015, task 0442). Task: `tasks/done/0442-target-network.md`.
+Contract: §3 to §8. History: §2 and §9 to §11.
 Base: a2d18bd. Analyzer frozen: no new `Verdict`, cause or `Attribution` value. All addresses,
 MACs and names below are placeholders.
 
@@ -16,6 +17,9 @@ MACs and names below are placeholders.
    run-time watch both call it.
 
 ## 2. Facts in the code today
+
+This is the state before the build (base a2d18bd). Task 0442 then built the watch of a change during a run
+(`crates/lw-run/src/target_watch.rs`, event `network_change`).
 
 - Continue rule: `crates/lw-run/src/session_choice.rs:37-72`. It compares point, label, note,
   `MEASUREMENT_KEYS` and a 12 h window (`CONTINUE_WITHIN_S`). It does not compare the network.
@@ -156,7 +160,7 @@ start asks the start rule itself (`lw_run::next_start`), for a start with no com
 - D7: New event `network_change` and new close reason `network_changed`; no new verdict.
 - D8: Old sessions without `targets` continue as today.
 - D9: `compare::match_networks` stays; a merge with `same_target` is a later task (it changes
-  compare results).
+  compare results; task 0761, todo).
 
 ## 9. Owner questions
 

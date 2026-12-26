@@ -12,7 +12,7 @@ measurement. "Not checked": nobody looked. Paths without a prefix are below `cra
 provider. If the Wi-Fi carries 300 Mbit/s and the internet test on the same Wi-Fi gives 90, the Wi-Fi is probably not the limit.
 
 **With one device and the router** no true number is possible: an ordinary router does not count what it received.
-The delay to the router under a download is possible, and task 0635 already has it. Two other ideas need a trial first (section 8).
+The delay to the router under a download is possible, and task 0635 (todo) covers it. Two other ideas need a trial first (section 8).
 
 **The first step** is small: one command on the console, one minute, TCP in both directions, one device on a cable and one on
 Wi-Fi. The number comes only from the side that received. The first version gives the numbers and the facts of both ends. It
@@ -222,7 +222,7 @@ simultaneous tests, and a rate limit [L3]. The rules above give the first three.
 
 | Idea | What it gives | What stays unknown | Decision |
 |---|---|---|---|
-| Delay to the router, idle and under a download | Is the queue in the own Wi-Fi or behind the router? | How much the Wi-Fi carries: the line is usually the narrow part | **Exists**: 0635 (rows 8 to 13 of upload-test.md §5.3). No new task |
+| Delay to the router, idle and under a download | Is the queue in the own Wi-Fi or behind the router? | How much the Wi-Fi carries: the line is usually the narrow part | **Planned**: 0635, todo (rows 8 to 13 of upload-test.md §5.3). No new task |
 | Send UDP to the router and read the own retry counter (`NL80211_STA_INFO_TX_RETRIES`, `TX_FAILED` [L14]) | An estimate for one direction, away from the device | What arrived; the direction to the device, which matters more. No retries from `brcmfmac`, macOS. A router can treat it as an attack | **Dropped** (0716) |
 | **One device with a cable and Wi-Fi sends to itself through the router** | The Wi-Fi hop in both directions, loss, and a **true one-way delay**: one clock at both ends | If real adapters and routers permit it | **Dropped** (0716) |
 | A router with its own receiver | The same as two devices, without the second one | – | **Later.** OpenWrt has an `iperf3` package [L15]. The owner has no such router (0233 is blocked for the same reason) |
@@ -297,7 +297,7 @@ Event `load_test`, all fields optional except the first three:
 | Delay to the router, timer | `lw-check/src/calibrate.rs` | – |
 | TCP values, busiest core | 0642, 0684 | the sender values of section 5.1 |
 | From the command to the service | request files, the pattern of `mark_intake.rs` (0718) | one more kind |
-| Place of the slow part | the words of upload-test.md §5.3 | one pure file `analyze/load_place.rs`. `queue_place.rs` (0635) stays the owner of the queue under *internet* load |
+| Place of the slow part | the words of upload-test.md §5.3 | one pure file `analyze/load_place.rs`. `queue_place.rs` (0635, not built) is the owner of the queue under *internet* load |
 
 | Accepted decision or open spec | Conflict | Proposal |
 |---|---|---|

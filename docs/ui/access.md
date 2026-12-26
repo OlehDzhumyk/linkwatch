@@ -7,7 +7,7 @@ enter.web: open #access => tab-access
 # Access
 
 The owner lets a waiting browser in with its code, and ends the access of devices.
-Design: [web-pairing.md](../design/web-pairing.md), [access-model.md](../design/access-model.md).
+Design: [web-pairing.md](../design/web-pairing.md), [access-model.md](../design/access-model.md), [home-mode.md](../design/home-mode.md).
 
 ## States
 

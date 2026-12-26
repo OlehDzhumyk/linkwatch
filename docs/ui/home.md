@@ -7,7 +7,7 @@ enter.web: from NOW; tap home-badge => home-dialog
 # Home mode (dialog)
 
 A person makes this network the home network or turns that off.
-Design: [access-model.md](../design/access-model.md).
+Design: [home-mode.md](../design/home-mode.md).
 
 ## States
 

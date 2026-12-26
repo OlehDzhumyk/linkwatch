@@ -1,6 +1,7 @@
 # First screen: the canary answer (design 0270, step 1)
 
-Status: built (task 0270 is done); the draft is of 2026-12-08. **Words and the mark of the measuring computer: [ui-pass.md](ui-pass.md) U1 and U7 are right**; the word "canary" leaves the page, and the mockup still shows it.
+Status: built (task 0270 is done); the draft is of 2026-12-08. **Words and the mark of the measuring computer: [ui-pass.md](ui-pass.md) U1 and U7 are right**; the word "canary" leaves the page, and the mockup still shows it. U1 and U7 are not built yet.
+Built: 0270 and 0461. The mark differs from this text: it is one line (`#hero-canary`), not a pill, from `status.canary: DailyCanary | null` (`{healthy, reason?}`), with the keys `now.canary.healthy` and `now.canary.not_healthy`. With `null` or old data the line is hidden. There is no `canary.pending`, `since` or `reasons`. History: §6.
 Task: [tasks/done/0270-ux3-a-person-without-network-knowledge-sees-one-problem-and.md](../../tasks/done/0270-ux3-a-person-without-network-knowledge-sees-one-problem-and.md).
 Mockup: [first-screen.html](first-screen.html), screenshots `first-screen-1-ok.png` to
 `first-screen-4-host.png`. All values are synthetic (demo host `canary-demo`, 192.0.2.0/24).
@@ -27,9 +28,9 @@ Fixed limits:
 | # | Part | Answers | Words (EN key) | Source field |
 |---|---|---|---|---|
 | 1 | Title (1-3 words), tone colour | where | `verdict.<v>`, `headline.<code>` | `status.verdict`, `status.host_stalled`, `report.verdict_code` (today: `headlineLabel`, `liveLabel`); `status.canary.healthy` (new, 0435) |
-| 2 | Trust mark (pill next to the title) | trust | new `canary.ok`, `canary.bad`, `canary.pending`, `canary.reason.<code>` | new: `status.canary: CanaryMark \| null` (0435) |
+| 2 | Trust mark (one line, `#hero-canary`) | trust | `now.canary.healthy`, `now.canary.not_healthy` | `status.canary: DailyCanary \| null` (0461) |
 | 3 | First sentence | where | `hero.live.<v>` (+ `hero.one_path`), `vc.live_host_stalled`, `vc.<code>` for the evidence codes of `HEADLINE` in `format.ts` | `status.verdict`, `status.router_not_excluded`, `status.host_stalled`, `report.verdict_code` |
-| 4 | When line | since when, how long | `hero.since` (exists), new `hero.for` | `status.verdict_since`, `status.now`; when not healthy: new `status.canary.since` (0435) |
+| 4 | When line | since when, how long | `hero.since` (exists), new `hero.for` | `status.verdict_since`, `status.now` |
 | 5 | Next step (boxed, one sentence or two) | what next | new `next.<key>` (section 4) | the key of part 1 (no new rule: one text per title) |
 | 6 | Alert line (only while an alert is open) | — | new `hero.alert_open` | `status.outage_alert.at`, `.kind` (exists, 0420) |
 | 7 | Last outage line (only when the title is "All OK") | since when, how long (past) | new `hero.last_outage`, `hero.no_outage` | newest `report.episodes[]` with `network_caused`: `start`, `end`, `duration_s`, `cause` |
@@ -144,11 +145,9 @@ New (each by the task that owns the rule):
 
 | Field | Type | Task | Meaning |
 |---|---|---|---|
-| `StatusResponse.canary` | `CanaryMark \| null` | 0435 | `null`: older monitor, or not decided yet (UI: `canary.pending`) |
-| `CanaryMark.healthy` | `boolean` | 0435 | the one rule of design 3.0, live inputs only |
-| `CanaryMark.since` | `string \| null` (RFC 3339) | 0435 | when the mark last changed; the "when" of state 4 |
-| `CanaryMark.reasons` | `Array<CanaryReason>` | 0435 | empty when healthy; most serious first |
-| `CanaryReason` | `{ code: "readiness_no_go" \| "host_stalled" \| "host_alert", kind: HostAlertKind \| null }` | 0435 | `kind` only for `host_alert` |
+| `StatusResponse.canary` | `DailyCanary \| null` | 0461 | `null`: unknown (the start check has not ended, or recorded nothing); the UI hides the line |
+| `DailyCanary.healthy` | `boolean` | 0461 | `false` blames no network |
+| `DailyCanary.reason` | `string`, optional | 0461 | the code of the reason when `healthy` is false |
 | `StatusResponse.first_run` | `FirstRun \| null` | 0419 | the start check card; its fields and the time that it shows: [first-run.md](first-run.md) §2.4 and §3 (they replace the first draft here) |
 
 ## 6. Split of the code work
