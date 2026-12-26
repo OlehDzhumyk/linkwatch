@@ -8,7 +8,7 @@ This page describes the next release. The newest release, 1.1.1, does not have t
 
 ## 1. Design Guarantees
 
-- **No own `unsafe`, no subprocesses:** `#![forbid(unsafe_code)]` in each crate. The crypto library `ring` *(next release; 1.1.1 has `rustls-rustcrypto`)* has C and assembly parts. All probes, netlink Wi-Fi queries, sysfs/procfs reads, UPnP/SOAP, HTTP Digest, OpenWrt `ubus`, SNMP v2c, and HTTPS requests run through sockets and Rust crates. Never invokes `ping`, `iw`, `ip`, `curl`, or `snmpwalk`.
+- **No own `unsafe`, no subprocesses:** The workspace sets `unsafe_code = "forbid"` for each crate. The crypto library `ring` *(next release; 1.1.1 has `rustls-rustcrypto`)* has C and assembly parts. All probes, netlink Wi-Fi queries, sysfs/procfs reads, UPnP/SOAP, HTTP Digest, OpenWrt `ubus`, SNMP v2c, and HTTPS requests run through sockets and Rust crates. Never invokes `ping`, `iw`, `ip`, `curl`, or `snmpwalk`.
 - **Explicit timeouts & bounded memory:** Every socket read, connect, discovery, and channel queue is bounded. Slow web clients or full storage channels never stall the per-second monitor loop.
 - **Privacy by design:**
   - LAN device sweeps (`lan_s`) store and transmit only integer counts (`probed`, `ping_alive`, `arp_alive`, `unique_seen`). MAC deduplication hashes addresses in memory using a per-run salted hasher (`DeviceCounter`, capped at 4096 entries); the sweep stores no IP or MAC list. Other records do hold addresses: a session stores the MAC of the router, and the names and BSSIDs of the Wi-Fi networks in range.
@@ -233,9 +233,9 @@ With a web token (`[web] token` in the config, else the token file `/etc/linkwat
 | `GET` | `/api/plan` | Token (if set) / Host | Measurement plan progress across all recorded sessions |
 | `GET` | `/api/sessions` | Token (if set) / Host | Recorded session index (sessions >= 60 s or current) |
 | `GET` | `/api/report` | Token (if set) / Host | Structured analyzer report + incidents (`?session=`) |
-| `GET` | `/api/report/export` | Token (if set) / Host | Download full report as Markdown or JSON (`?session=&format=md\|json`) |
+| `GET` | `/api/report/export` | Token (if set) / Host | Download full report as Markdown or JSON (`?session=&format=md\|json&lang=en\|uk`; `lang` sets the language of the "Marks" table) |
 | `GET` | `/api/compare` | Token (if set) / Host | Compare 2..=8 sessions (`?sessions=a,b&tolerance_s=2.0&format=json\|md`) |
-| `GET` | `/api/support-report` | Token (if set) / Host | Redacted support pack (`?sessions=a,b&audience=isp\|landlord\|admin&lang=en\|uk&redact=standard\|strict\|none&format=json\|text\|md\|html&tolerance_s=2.0`); without `redact`, `isp` and `landlord` get `strict` and `admin` gets `standard`; `standard` shows IP addresses, Wi-Fi names, the name of the computer and the names of the points; `redact=none` needs the token |
+| `GET` | `/api/support-report` | Token (if set) / Host | Redacted support pack (`?sessions=a,b&audience=isp\|landlord\|admin&lang=en\|uk&redact=standard\|strict\|none&format=json\|text\|md\|html&tolerance_s=2.0&evidence=0\|1`); `evidence=1` adds samples and events to the evidence time line; without `redact`, `isp` and `landlord` get `strict` and `admin` gets `standard`; `standard` shows IP addresses, Wi-Fi names, the name of the computer and the names of the points; `redact=none` needs the token |
 | `GET` | `/api/sessions/{id}/summary` | Token (if set) / Host | Stored or computed session summary |
 | `GET` | `/api/sessions/{id}/events` | Token (if set) / Host | Historical session events (`?limit=`) |
 | `GET` | `/api/live` | Token (if set) / Host | SSE stream of real-time `Envelope` records |
@@ -285,5 +285,6 @@ The list of files: [README, Session Data Layout](../README.md#session-data-layou
 - `daily/` — one summary per UTC day; the Statistics view reads it.
 - `addr_salt` — the random salt of the public address hash (only with `targets.stun`; mode 0600; never in the API, a support pack or an evidence bundle).
 - Old day `.jsonl` files are background-compressed to `.jsonl.gz` (`[storage] compress_old = true`), with disk-pressure degradation below `min_free_bytes` and `critical_free_bytes`.
+- Retention (`[storage.retention]`, [ADR 0013](adr/0013-continuous-mode-retention-and-daily-summaries.md)): the package configuration deletes day files older than 30 days, and the oldest days above 1 GiB. The code default is off. Today, yesterday and the days of an open incident stay. Daily summaries stay (task 0860).
 
 What linkwatch cannot see: [LIMITS.md](LIMITS.md).

@@ -56,7 +56,7 @@ Hard constraints (unchanged):
 
 ## 3. Information architecture
 
-> **Built.** The section chips of Diagnostics are: Recommendations, Wi-Fi, Router & observer, Events, Audit, I have this problem. A fifth route, `#access`, has no tab: the menu opens it (task 0569). `ui-pass.md` replaces the parts of Diagnostics.
+> **Built.** The section chips of Diagnostics are: Recommendations, I have this problem, Wi-Fi, Router & observer, Events, Audit. A fifth route, `#access`, has no tab: the menu opens it (task 0569). `ui-pass.md` replaces the parts of Diagnostics.
 
 Four top-level views (hash routes, as now). Names change to describe the task, not the data:
 
@@ -311,8 +311,8 @@ it loads data.
 - **Language change** re-renders in place; no reload; dates and numbers use `Intl` with the
   selected locale.
 - **Loading**: skeletons for the first load only; later refreshes update in place without
-  flashing. A stale indicator appears on a card when its data is older than 2× its refresh
-  interval.
+  flashing. The page marks its data as stale when no status and no live record came for 60 s
+  (`STALE_AFTER_MS`). A mark on each card at 2× its refresh interval is not built.
 - **Nothing on screen without need**: no "Point at the timeline…" hints after the first use,
   no empty panels (hide or show an EmptyState with a reason), no buttons that do nothing in the
   current mode.
@@ -398,7 +398,7 @@ except the layout editor (§11.7, item 5).
 | Map selection | room stroke thickens; RF ray draws from router to room | 180 ms |
 | Dialog / sheet | fade + scale 0.98 → 1 (desktop), slide up (phone) | 150 ms |
 | Menu, tooltip | fade only | 100 ms |
-| Data refresh | none (values change in place); a stale dot after 2× refresh time | — |
+| Data refresh | none (values change in place); a stale mark after 60 s without data | — |
 
 ### 11.6a Decision after review (27.11)
 

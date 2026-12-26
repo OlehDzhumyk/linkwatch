@@ -1,6 +1,6 @@
 # linkwatch Roadmap & Planned Features
 
-Design specifications for upcoming capabilities and how each should work safely within `linkwatch`'s architecture (pure Rust, `#![forbid(unsafe_code)]`, strict offline CSP, RAM-only secrets).
+Design specifications for upcoming capabilities and how each should work safely within `linkwatch`'s architecture (pure Rust, `unsafe_code = "forbid"`, strict offline CSP, RAM-only secrets).
 
 > **Shipped in `v0.4.0`:** MikroTik RouterOS REST adapter, SNMP `IF-MIB` interface error/discard counters, CVE query normalization + firmware comparison + offline `cve-bundle.json[.gz]` support, RF wall/floor obstacle loss calculation (`RfPathEstimate`), Web UI Markdown/JSON export (`/api/report/export` & `/api/compare`), `[alerts]` webhook/`ntfy` notifications, gateway port & UPnP checks in `linkwatch check`, extensible UI `i18n` (`EN`/`UA`), and multi-arch CI/CD releases.
 
@@ -87,7 +87,7 @@ Built in `crates/lw-support-report/src/`, CLI `support-report`, `GET /api/suppor
 > **Full design & 12 branching scenarios (load on demand when implementing):** [docs/SUPPORT-REPORT-DESIGN.md](SUPPORT-REPORT-DESIGN.md).
 
 **Goal & Module Boundary:** Turn raw diagnostics into an actionable, redacted, audience-specific escalation package without duplicating any detection logic.
-- Implement a dedicated pure-Rust synthesis and redaction module `crates/lw-support-report/src/` (`#![forbid(unsafe_code)]`, offline-first, CSP-safe).
+- Implement a dedicated pure-Rust synthesis and redaction module `crates/lw-support-report/src/` (`unsafe_code = "forbid"`, offline-first, CSP-safe).
 - Keep `analyze` and `compare` (`crates/lw-core`) strictly as forensic detection engines, and `crates/lw-router/src/advice.rs`, `crates/lw-router/src/audit.rs`, and `crates/lw-router/src/cve.rs` strictly as diagnostic producers. `support_report` consumes their typed outputs (`Report`, `CompareReport`, `AdviceResponse`, `RouterAudit`, `CveLookupResponse`, `RfPathEstimate`) and formats them for external recipients.
 
 ### Audience Profiles (`SupportAudience`)
@@ -137,7 +137,7 @@ Deterministic rules emit support requests **only** when backed by measured evide
 
 ## 7. Deployment, Discovery & Onboarding
 
-Current pain points (`:8080` collisions, DHCP IP drift, mobile token entry friction, firewall/AP-isolation blindness, Docker `bridge` pitfalls, and manual `scp` between probes) plus ten branching deployment scenarios (`D1`–`D10`) and a prioritized P0–P3 implementation backlog are documented in [DEPLOYMENT-SCENARIOS.md](DEPLOYMENT-SCENARIOS.md).
+Current pain points (`:8080` collisions, DHCP IP drift, mobile token entry friction, firewall/AP-isolation blindness, Docker `bridge` pitfalls, and manual `scp` between probes) plus eleven branching deployment scenarios (`D1`–`D11`) and a prioritized P0–P3 implementation backlog are documented in [DEPLOYMENT-SCENARIOS.md](DEPLOYMENT-SCENARIOS.md).
 
 ---
 

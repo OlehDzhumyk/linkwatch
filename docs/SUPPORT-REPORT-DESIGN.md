@@ -25,7 +25,7 @@
 | **ISP Tier 1 (L1 chat / phone / web form)** | Support scripts (reboot router, check cable, run speed test, live modem ping) | `linkwatch`, Linux metrics, `dBm`, `p95`, 802.11 reason 4 vs DOCSIS T3 timeout | *"Is this tested on Ethernet? Did you reboot? Could your laptop be sleeping? Exact times?"* | **Short layer (`<= 2000` chars):** **"Already ruled out"** checklist on line 1, 3–5 exact timestamps (UTC + local), one-line L2 escalation ask |
 | **ISP Tier 2 / NOC engineer** | CMTS/ONT optics, T3/T4 timeouts, packet loss, bufferbloat, DNS, NTP, ICMP deprioritization | Custom app internals (but trusts standard network methodology) | *"Router ICMP rate-limit? NTP synced? First hop failed or only anycast? Loaded vs idle? Modem reboots?"* | **Full attachment (.md / printable .html):** 3-line method note, incident table (UTC+local, path state, `isp_hop`), router uptime & WAN status, loaded vs idle RTT, optional DOCSIS log correlation |
 | **Landlord / Property manager** | Budget, tenant complaints, consumer terms ("Wi-Fi booster", "speed plan") | Networking jargon, `dBm`, ISP line vs indoor Wi-Fi, wall attenuation, co-channel contention | *"Is it the ISP's fault? Why not buy a cheap plug-in booster? Which rooms fail? What fix works best?"* | **1–2 page non-technical brief:** 2-sentence verdict, room table (good/degraded/poor) + wall geometry summary, clear comparison of fixes (wired AP vs wireless repeater) |
-| **Local admin / Hardware vendor** | Channels, 20/40/80 MHz, WPA2/3, PMF, WPS, firmware versions, CVEs, SQM, bridge mode | Flat layout and measurement history | *"Exact model & firmware? Neighbour congestion? Open LAN ports? Client `power_save`?"* | Model/firmware/CVE + CISA KEV list, open LAN ports, Wi-Fi channel/width/security scan summary, retry rate, loaded RTT, actionable remediation checklist |
+| **Local admin / Hardware vendor** | Channels, 20/40/80 MHz, WPA2/3, PMF, WPS, firmware versions, CVEs, SQM, bridge mode | Flat layout and measurement history | *"Exact model & firmware? Neighbour congestion? Open LAN ports? Client `power_save`?"* | Model/firmware, CVE + CISA KEV list (CVE data does not reach the pack yet: task 0621; the router audit is only in the pack of the web UI, not of the CLI), open LAN ports, Wi-Fi channel/width/security scan summary, retry rate, loaded RTT, actionable remediation checklist |
 | **Sender (End user)** | Felt freezes/drops and who they want to contact | Whether evidence is ready yet, which recipient owns the fault, what is safe to share | *"Is this enough proof for an ISP? What do I paste? Did I leak housemates' data?"* | Pre-export **Readiness & Confidence Gate**, automatic audience warning, independent export language (`en`/`uk`), live preview + copy/download |
 
 ---
@@ -42,7 +42,7 @@
    - Evaluates evidence strength *before* generation:
      - `high`: dual-path (`ethernet` + `wifi`) or >= 2 NTP-synced overlapping observers, `>= 6 h` duration, clean observer state.
      - `medium`: `2–6 h`, or single-path where wired fault isolation is inferred or verified via router telemetry; also a clock whose NTP state is not known on some host (it stops `high`, it does not give `low`).
-     - `low`: `< 2 h` (short sample), Wi-Fi-only when targeting `isp`, `power_save` enabled, a clock that is known to be unsynced, or multiple monitor gaps.
+     - `low`: no session, sessions of different networks, `< 2 h` (short sample), a pack for `isp` without a counted cable, `power_save` enabled, a polluted observer, a clock that is known to be unsynced, or a monitor gap (one is enough).
    - Never hard-blocks emergency tickets (`S8`), but attaches concrete warnings and guidance on what is missing.
 4. **"Already Ruled Out" L1 Script Killer:**
    - Generated strictly from observed session facts (never fabricated): wired Ethernet baseline tested, NTP clock synced (`clock_synced == true`), Wi-Fi power-save disabled (`power_save == false`), router continuous uptime with `0` reboots (`uptime_resets == 0`), observer faults and local speedtests excluded.
@@ -144,7 +144,9 @@
 
 ### Module Boundary (`crates/lw-support-report/src/`)
 - Pure-Rust synthesis & formatting module (`#![forbid(unsafe_code)]`), zero duplicated fault-detection rules.
-- Consumes outputs from `analyze::Analyzer`, `compare::compare`, `router::advice::evaluate`, `router::RouterAudit`, `router::CveLookupResponse`, and `site::Site` (`RfPathEstimate`).
+- The rules of readiness, asks and ruled-out facts are in `crates/lw-core/src/pack_rules/`.
+- The pack also has an evidence appendix (`evidence.rs`, ADR 0018 D6) and the "bad now" marks of the person (`marks.rs`; the note is only in the `admin` pack).
+- Consumes outputs from `analyze::Analyzer`, `compare::compare`, `router::RouterAudit`, `router::CveLookupResponse`, and `site::Site` (`RfPathEstimate`).
 - Core types (`ts_rs::TS` exported where needed by Web UI):
   - `SupportAudience`: `Isp | Landlord | Admin`
   - `RedactionLevel`: `None | Standard | Strict`
@@ -152,7 +154,7 @@
   - `SupportAsk`: `{ code, severity, target, summary, rationale, evidence_timestamps }`
   - `SupportPack`: metadata, `ReadinessAssessment`, `AlreadyRuledOut`, localized sections via `Msg`, pre-formatted short text (`<= 2000` chars), Markdown, printable HTML, JSON.
 
-### Prerequisites (Implement First)
+### Prerequisites (both built)
 1. **Report Model Enhancements (`crates/lw-core/src/analyze/`, `crates/lw-web/src/api/`):**
    - Expose `loaded_gw_rtt_med` and `loaded_net_rtt_med` (already computed in `IfaceReport`) on `/api/report` (`ReportIface`).
    - Flag or count `speedtest_active`-coincident episodes separately from unprovoked idle outages in `ReportResponse` so bufferbloat never masquerades as spontaneous line failure.
@@ -160,8 +162,8 @@
    - Attach per-point `RfPathEstimate` (distance, walls crossed, obstacle loss dB) when building `landlord` / `admin` comparison packs.
 
 ### CLI, Web API & UI Surface
-- **CLI:** `linkwatch support-report --audience isp|landlord|admin --lang en|uk --redact standard|strict|none --format text|md|html|json [sessions...]`
-- **Web API:** `GET /api/support-report?sessions=...&audience=...&lang=...&redact=...&format=...` (available read-only respecting `[web] view` and host checks; redaction enforces zero secrets).
+- **CLI:** `linkwatch support-report --audience isp|landlord|admin --lang en|uk --redact standard|strict|none --format text|md|html|json [--tolerance-s S] [--router-log FILE] [--reclassify] [--evidence] [sessions...]`
+- **Web API:** `GET /api/support-report?sessions=...&audience=...&lang=...&redact=...&format=...&tolerance_s=...&evidence=0|1` (available read-only respecting `[web] view` and host checks; redaction enforces zero secrets).
 - **Web UI:** **Support report** trigger on the **Sessions** view opening a CSP-safe `<dialog>` with audience, language, and redaction controls, Readiness badge preview, copyable Layer-1 text (`<= 2000` chars), and `<a download>` for `.md` and printable `.html`.
 
 ### Unit & Contract Tests

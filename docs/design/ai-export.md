@@ -203,7 +203,7 @@ Draft of `START-HERE.md` (final text in step 3 of §11):
 - `session.json` takes config keys from its own list: intervals, time limits, thresholds, switches. No target, URL, point, label, note, host name, token or network fingerprint. `Config::redacted()` is not sufficient: it hides 4 secrets only.
 - Never read by the export: `device-history.json` (ADR 0026), the salt of the address hashes, `evidence/`, `daily/`.
 
-Holes of the bundle today, all before the export: `numbers()` copies every number, an `other` arm drops a kind, IPv6 state and `scan_external` are absent (0751); `host_ms` is absent for three probes (0702). The export also needs `speed`, the newer Wi-Fi rate fields and the PCIe and link facts (step 1 of §11).
+Holes of the bundle today, all before the export: `numbers()` copies every number, an `other` arm drops a kind, IPv6 state and `scan_external` are absent (0751); `host_ms` is absent for the `gw` and `isp` probes (0702). The export also needs `speed`, the newer Wi-Fi rate fields and the PCIe and link facts (step 1 of §11).
 
 **What the mask cannot hide:** the dates and times of outages; when people are at home (bytes for each second, connection times); the rhythm of the day; the time zone; the number of access points and neighbours; the type of adapter and system.
 A person who knows the home can recognise it. A provider can compare the times of outages with its own log.

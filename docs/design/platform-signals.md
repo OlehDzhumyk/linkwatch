@@ -410,7 +410,7 @@ episode on a point that is not polluted. Task 0613 corrected it.
 | Alerts, Now view | The canary mark is `Unknown`, never `Healthy`, when a signal with a host alert is missing (`driver_reset`, `throttling`, `low_memory`). On a Mac this is each session today. The text "Canary health unknown." exists (`crates/lw-core/src/verdict/alert_text.rs`). |
 | Daily summary | Trust and blinds are stored by name, so no format change. |
 | Evidence bundle | The `signals` event. An unknown canary keeps the bundle first, as for network outages (`network_caused` in `crates/lw-core/src/verdict/canary_health.rs`). |
-| Web API, guest view | The guest view lists each meta field (`strip_meta` in `crates/lw-web/src/api/guest_view.rs`): show the set. |
+| Web API, guest view | The guest view lists each meta field (`strip_meta` in `crates/lw-web/src/api/guest_view/meta.rs`): show the set. |
 
 Entry points: `run` writes the set. CLI reports and the web API read it through the one session loader. The live
 monitor uses it for the canary mark only; live has no confidence value.

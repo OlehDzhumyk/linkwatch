@@ -378,13 +378,13 @@ contradicted — and every named network cause needs one case. That is about 40 
 plus the existing end-to-end tests cover the matrix except "too late" for suspects other than
 the driver reset (they have no start time yet).
 
-## 10. Masking: when a condition blocks a conclusion (implemented: M1, M2, M3, M5, M11 per incident; M8 in the classifier; M9a per episode; M4, M6, M9, M10, M13, M16, M17 per session; M15 in `compare`; M7 not possible)
+## 10. Masking: when a condition blocks a conclusion (implemented: M1, M2, M3, M5, M11 per incident; M8 in the classifier; M9a per episode; M4, M6, M9, M10, M13, M16, M17 per session; M15 in `compare`; M7 not implemented)
 
 Status: rows marked **Implemented** are tested. Per incident: M1, M2, M3, M5, M11 in
 `attribution/blinding.rs` (tests `m01_…` to `m11_…` in `attribution_tests.rs`). Per episode: M9a in
 stage `context`. Per session: M4, M6, M9, M10, M13, M16, M17 in `stages/masking.rs` (tests in
 `tests/trust_masking_episodes.rs`, M17 in `tests/gateway_silent.rs`). M8 is a rule of `classify`. M15 is in `compare/trust.rs` (tests `m15_…` in `compare_tests.rs`). M12 and M14
-are design only; M7 has no data.
+are design only; the analysis does not read the data of M7.
 
 M15 (compare; the advice side is not built): the level is `Report.observer_trust` of each session;
 `caution` is tolerated. An incident that only `polluted` observers saw is `not_confirmed`: no finding
@@ -462,8 +462,8 @@ Thresholds (rule 2: below them nothing is blinded):
 | M16 | a network-caused episode failed beyond the router (its layer verdict `is_beyond_router`, or the verdict is `single_path` and `wan_down` is its state or onset; task 0250) and the ISP hop was not known for it (`EpFlags::isp_known`, per run and per hop change, as the layer verdict reads it; task 0208); element `line`, `share_pct` 100. The "0 line/ISP" count says nothing then. The text counts these outages (`n`, task 0209); one outage is one incident group, so `n` is never more than the incidents (task 0250) |
 | M17 | the gateway of a path answered no probe of the session (at least 5 probes<!--lim: GATEWAY_SILENT_MIN_PROBES-->), or it answered in less than 50 %<!--lim: GATEWAY_REPLY_MIN_SHARE--> of at least 30 ticks<!--lim: GATEWAY_REPLY_MIN_TICKS--> that can tell (a gateway reply, or an internet reply without one; `GatewayReplies::silent`); a tick without a gateway probe does not count; element `router`, one line for each such path. A limit line only: no verdict, attribution or incident count changes (task 0525). An outage of such a path names no layer beyond the router without another proof (M19, FS A20) |
 
-M7 (VPN) is **not implemented**: samples, host samples and events carry no VPN signal (no tunnel
-interface or route is recorded). It needs a new collector field first. Existing patterns and
+M7 (VPN) is **not implemented** in the analysis. The collector records the signal (task 0219): host samples
+carry `tunnel_up` and `vpn_default_route`, and events `vpn_up` / `vpn_down` mark a change. No analysis reads them. Existing patterns and
 findings are not removed by a session blind; the blind states what they cannot prove.
 Note: Observer Trust is `polluted` when power-save reaches the M4 share (5 %)<!--lim: POWER_SAVE_BLIND_PCT-->, so M10 then applies too.
 Below that share it is `caution`.
@@ -510,7 +510,7 @@ Rules:
 | M4 | Power-save on all session | `blinded: latency` for the session (stall counts, bufferbloat, RTT medians); outages still judged | power-save adds latency, not long loss **Implemented** (session level). |
 | M5 | Clock not synchronized, router log imported | `router_log` matches not used as counter-evidence; note | ±120 s<!--lim: ROUTER_LOG_WINDOW_S--> matching needs a trusted clock **Implemented** (also: the router log does not raise confidence; note `blinded: line` by `clock_unsynced`). |
 | M6 | Own speed test every 30 min in the evening | `blinded: isp` for the evening congestion pattern | own load is confounded with ISP peak load **Implemented** (session level). |
-| M7 | VPN active during the session | `blinded: isp`, `line` for internet-path incidents | probes travel the tunnel **Not implemented:** no VPN signal in the data. |
+| M7 | VPN active during the session | `blinded: isp`, `line` for internet-path incidents | probes travel the tunnel **Not implemented:** the analysis does not read the VPN signal. |
 | M8 | Router ignores ICMP (rate limit), internet fine | gateway loss does not blame the router | the router is busy answering, not down. **Implemented** (classifier): a tick with an internet answer is never `lan_down`, whatever the router does; a router that never answered in the run gives no `lan_down`; with no router answer in the loss window its lost pings are no loss. Limit: a router that answers some pings keeps its lost pings in the `degraded` loss share. Second limit: after one answer in the run, its silence in an internet outage is `lan_down`, so a line fault reads as `router_problem` (FS A21). |
 | M9 | Monitor gap (service restart, disk full) | no conclusion inside the gap; gap listed | nothing was measured **Implemented** (session level, element `timing`). |
 | M9a | An episode starts at the first tick of its path after a named monitor gap (a restart with `gap_s` above `START_GAP_MIN_S`, or a host suspend) | attribution and cause stay; `blinded: timing` by `monitor_gap`; confidence at most `medium`; not joined with the episode before the gap; an observer finding stays | its real start and its first state (`onset_state`, read by the layer verdict) are not known **Implemented** (per episode, ADR 0011; stage `context`, `mark_cut_at_start`). |
