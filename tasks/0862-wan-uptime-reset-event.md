@@ -4,7 +4,7 @@ title: "The reset of the WAN uptime is a typed event, not a text"
 status: todo
 priority: p1
 size: s
-depends:
+depends: 0868
 branch:
 ---
 

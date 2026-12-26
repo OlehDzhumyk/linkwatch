@@ -81,7 +81,6 @@ support-report --reclassify
 support-report --reclassify args=0
 support-report --redact
 support-report --redact args=1
-support-report --redact default=standard
 support-report --redact=none
 support-report --redact=standard
 support-report --redact=strict

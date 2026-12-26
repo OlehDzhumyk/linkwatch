@@ -182,9 +182,10 @@ export function supportReportUrl(ids, opts, format) {
     const parts = [
         "audience=" + enc(opts.audience),
         "lang=" + enc(opts.lang),
-        "redact=" + enc(opts.redact),
         "format=" + enc(format),
     ];
+    if (opts.redact !== null)
+        parts.push("redact=" + enc(opts.redact));
     if (ids.length > 0)
         parts.push("sessions=" + ids.map(enc).join(","));
     if (opts.toleranceS !== undefined)

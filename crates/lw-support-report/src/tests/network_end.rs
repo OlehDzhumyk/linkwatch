@@ -39,7 +39,7 @@ fn a_pack_of_two_sessions_shows_which_one_a_network_change_ended() {
     ];
     for (lang, redaction, point, text) in rows {
         let input = SupportInput { sessions: &sessions, site: None, router_audit: None, cve: None, router_log: &[] };
-        let pack = build_pack(&input, &SupportOpts { lang, redaction, ..Default::default() });
+        let pack = build_pack(&input, &SupportOpts { lang, redaction: Some(redaction), ..Default::default() });
         let found: Vec<&String> = pack.findings.iter().filter(|f| f.contains(text)).collect();
         assert_eq!(found.len(), 1, "{lang:?} {redaction:?}: {:#?}", pack.findings);
         assert!(found[0].starts_with(point), "{lang:?} {redaction:?}: {}", found[0]);
@@ -95,7 +95,7 @@ fn a_pack_shows_the_group_mac_of_the_gateway_as_a_security_note() {
         for redaction in [RedactionLevel::Standard, RedactionLevel::Strict] {
             let input =
                 SupportInput { sessions: std::slice::from_ref(&session), site: None, router_audit: None, cve: None, router_log: &[] };
-            let pack = build_pack(&input, &SupportOpts { lang, redaction, ..Default::default() });
+            let pack = build_pack(&input, &SupportOpts { lang, redaction: Some(redaction), ..Default::default() });
             let md = render_markdown(&pack);
             for text in ["gateway_group_mac", CAUSE] {
                 assert!(md.contains(text), "{lang:?} {redaction:?}: {:#?}", pack.security_notes);

@@ -90,7 +90,10 @@ fn five_points_behind_a_silent_router_keep_the_actions_and_the_evidence_in_the_t
         for audience in AUDIENCES {
             let input = SupportInput { sessions: &sessions, site: None, router_audit: None, cve: None, router_log: &[] };
             let evidence = PackEvidence { lines: false, views: views() };
-            let p = build_pack(&input, &SupportOpts { audience, lang, evidence, ..Default::default() });
+            let p = build_pack(
+                &input,
+                &SupportOpts { audience, lang, redaction: Some(RedactionLevel::Standard), evidence, ..Default::default() },
+            );
             let (text, at) = (&p.short_text, format!("{lang:?} {audience:?}"));
             assert!(!p.asks.is_empty(), "{at}");
             for a in p.asks.iter().take(3) {

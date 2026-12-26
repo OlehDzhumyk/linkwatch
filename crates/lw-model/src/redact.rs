@@ -9,6 +9,7 @@ use crate::redact_mac::{MacForm, mac_at};
 use crate::redact_shown::shown;
 use crate::redact_ssid::{Ssid, ssid_at};
 use std::borrow::Cow;
+use std::ops::Range;
 
 /// Who reads the text, and so what each found value becomes.
 #[derive(Debug, Clone, Copy)]
@@ -57,10 +58,36 @@ pub(crate) enum Found {
     Ssid(Ssid),
 }
 
+/// A value of a text that a reader may not see.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MaskedValue {
+    /// Its byte range in the text.
+    pub place: Range<usize>,
+    /// What the reader gets in its place.
+    pub shown: String,
+}
+
 /// `text` as `to` may read it. A text with nothing to change comes back borrowed.
 pub fn mask_text<'t>(text: &'t str, to: Audience<'_>) -> Cow<'t, str> {
-    let mut out = String::new();
-    let (mut kept, mut i, mut changed) = (0, 0, false);
+    let values = masked_values(text, to);
+    if values.is_empty() {
+        return Cow::Borrowed(text);
+    }
+    let (mut out, mut kept) = (String::with_capacity(text.len()), 0);
+    for v in values {
+        out.push_str(&text[kept..v.place.start]);
+        out.push_str(&v.shown);
+        kept = v.place.end;
+    }
+    out.push_str(&text[kept..]);
+    Cow::Owned(out)
+}
+
+/// The values that [`mask_text`] replaces in `text`, in its order; no two overlap. For a caller
+/// that hides more than the masker knows: what is a value depends on the text around it, so the
+/// answer for a part of a text is another one.
+pub fn masked_values(text: &str, to: Audience<'_>) -> Vec<MaskedValue> {
+    let (mut out, mut i) = (Vec::new(), 0);
     while i < text.len() {
         // Every value starts with an ASCII byte, so `i` is a char boundary whenever a finder reads.
         let Some(hit) = hit_at(text, i, to) else {
@@ -68,21 +95,16 @@ pub fn mask_text<'t>(text: &'t str, to: Audience<'_>) -> Cow<'t, str> {
             continue;
         };
         match shown(text, i, &hit, to) {
-            Some((replacement, end)) => {
-                out.push_str(&text[kept..i]);
-                out.push_str(&replacement);
-                (kept, i, changed) = (end, end, true);
+            Some(value) => {
+                i = value.place.end;
+                out.push(value);
             }
             // A value that this reader may see is read as a whole: no address starts inside it.
             // The zone of a kept address is read on: it can be a MAC-form name (task 0540 f8).
             None => i = hit.kept_end(),
         }
     }
-    if !changed {
-        return Cow::Borrowed(text);
-    }
-    out.push_str(&text[kept..]);
-    Cow::Owned(out)
+    out
 }
 
 /// The value that starts at `i`, if one does. An interface name before a MAC (`enx…` holds one),

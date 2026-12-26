@@ -140,7 +140,7 @@ pub(crate) fn strip_session_entry(e: &mut SessionEntry, names: &GuestNames) {
 /// `admin` request gets the `isp` pack, which says so in its `audience`.
 pub(crate) fn pack_opts(opts: &mut SupportOpts, role: Role) {
     if role != Role::Owner {
-        opts.redaction = RedactionLevel::Strict;
+        opts.redaction = Some(RedactionLevel::Strict);
         if opts.audience == Audience::Admin {
             opts.audience = Audience::Isp;
         }

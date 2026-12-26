@@ -312,7 +312,8 @@ export async function postStartCheck(): Promise<number | null> {
 export interface SupportReportOpts {
   audience: SupportAudience;
   lang: SupportLang;
-  redact: RedactionLevel;
+  /** null: no choice, the server takes the level of the audience. */
+  redact: RedactionLevel | null;
   toleranceS?: number;
 }
 
@@ -325,9 +326,9 @@ export function supportReportUrl(
   const parts = [
     "audience=" + enc(opts.audience),
     "lang=" + enc(opts.lang),
-    "redact=" + enc(opts.redact),
     "format=" + enc(format),
   ];
+  if (opts.redact !== null) parts.push("redact=" + enc(opts.redact));
   if (ids.length > 0) parts.push("sessions=" + ids.map(enc).join(","));
   if (opts.toleranceS !== undefined) parts.push("tolerance_s=" + enc(String(opts.toleranceS)));
   return "/api/support-report?" + parts.join("&");

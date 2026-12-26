@@ -10,7 +10,7 @@ branch:
 
 ## Why
 
-An agent of agent-kit read the web UI at ccd1d162 and wrote a screen map (branch `trial/ak-ui-docs`, `docs/ui/`, not merged). It repaired nothing.
+An agent of agent-kit read the web UI at ccd1d162 and wrote a screen map (`docs/ui/`, on master since 0855). It repaired nothing.
 Seen in a headless browser with the demo data, or read in the code. The linkwatch coordinator did not repeat it: prove each point first.
 Part of the UI pass, which is last (owner 2026-12-22). Lines are in `src/web/ui/src/`.
 
@@ -24,6 +24,9 @@ Part of the UI pass, which is last (owner 2026-12-22). Lines are in `src/web/ui/
 - [ ] The hint in the note field of a mark is not cut (`mark.ts:39`, `locale_en.ts:1409`). A door label on the map is not cut at 1440 px.
 - [ ] A fault of the measuring computer without `host_stalled` does not leave the network verdict as the title (`docs/design/first-screen.md`, rule 2; ui-pass U7). The words are those of ui-pass U1, not "canary".
 - [ ] The path cards have no colours when the data is old (`pathRow` in `cards.ts`). Decided: ui-pass, decision 5.
+
+- [ ] The event list has words for `manager`, `public_addr`, `reader_state`, `radio_notice`, `router_facts`, `late_reply` and `reply_ttl` (`describe` in `format.ts`, the default case shows the code; confirmed in the review of 0855). `CASES` of `src/web/ui/test/event_kinds.mjs` has them.
+- [ ] Row NOW-S28 of `docs/ui/now.md`: "all paths fail at the ISP hop or beyond, and no path proves an answer of the router" (`cross_path.rs:123-165`; review of 0855, f1).
 
 ## How to check
 

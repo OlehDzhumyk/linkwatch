@@ -21,6 +21,7 @@ Write the brief for task(s) `$ARGUMENTS`.
      `testdata/compat/session-fields.txt`, `testdata/compat/api-fields.txt`, the ts bindings (append-only);
    - a new or changed text: `src/web/ui/src/locale_en.ts` and `locale_uk.ts`; a changed module rule or limit:
      `docs/CONTRACTS.md`, `docs/LIMITS.md`;
+   - a changed CLI flag, value or default: `testdata/compat/cli.txt`; a removed line needs the owner's yes first (0763);
    - a changed field type or struct: every file that names the type (`git grep -l <Type>`), test literals too;
    - a changed existing line in a shared file: say which lines may change (not append-only).
    A file that the work only may need (a test beside the code, a list of types) goes on its own line after

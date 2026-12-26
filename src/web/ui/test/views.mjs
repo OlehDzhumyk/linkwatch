@@ -245,6 +245,61 @@ async function checkSupportDialog(ui, fail) {
   }
 }
 
+/** Task 0763: the dialog sends no level until the person chooses one, shows the level of the pack,
+ * keeps a choice when the audience changes, and forgets it when it opens again. */
+async function checkSupportLevel(ui, fail) {
+  const { dom, state } = ui;
+  const support = await ui.dist("support");
+  const control = state.control;
+  const asked = [];
+  globalThis.fetch = async (url) => {
+    const q = new URL(url, "http://localhost").searchParams;
+    asked.push(q);
+    const audience = q.get("audience");
+    // A stand-in for the server: the test reads only that the dialog repeats its answer.
+    const redaction = q.get("redact") ?? (audience === "admin" ? "standard" : "strict");
+    return { ok: true, status: 200, json: async () => ({ ...supportPack({}), audience, redaction }) };
+  };
+  const settle = async () => { for (let k = 0; k < 5; k++) await tick(); };
+  const open = async (id) => {
+    dom.byId("support-dialog").close();
+    support.openSupportDialog([id]);
+    await settle();
+  };
+  const choose = async (id, value) => {
+    dom.byId(id).value = value;
+    for (const fn of dom.byId(id).listeners.change ?? []) fn();
+    await settle();
+  };
+  // `sent`: the level in the request and in both downloads; `shown`: the level in the list.
+  const want = (step, sent, shown) => {
+    const level = (id) => new URL(dom.byId(id).href, "http://localhost").searchParams.get("redact");
+    const got = [asked.at(-1).get("redact"), level("sup-dl-md"), level("sup-dl-html"), dom.byId("sup-redact").value];
+    if (got.join() !== [sent, sent, sent, shown].join()) fail(`support level: ${step}: sent and shown are "${got}", not "${sent}" and "${shown}"`);
+  };
+  state.control = { ...control, enabled: true };
+  await open("s1");
+  want("opened", null, "strict");
+  await choose("sup-audience", "admin");
+  want("audience before a choice", null, "standard");
+  await choose("sup-audience", "landlord");
+  want("audience back before a choice", null, "strict");
+  await choose("sup-redact", "standard");
+  want("a choice", "standard", "standard");
+  await choose("sup-audience", "isp");
+  want("audience after a choice", "standard", "standard");
+  await choose("sup-lang", "uk");
+  want("language after a choice", "standard", "standard");
+  await open("s2");
+  want("opened for another session", null, "strict");
+  await choose("sup-redact", "none");
+  want("none with control", "none", "none");
+  state.control = { ...control, enabled: false };
+  await choose("sup-audience", "landlord");
+  want("none after control is gone", null, "strict");
+  state.control = control;
+}
+
 /** The limits as `/api/limits` sends them (the Rust constants). */
 const LIMITS = {
   avail_good_pct: 99.9, avail_poor_pct: 99, signal_good_dbm: -65, signal_weak_dbm: -75, busy_crowded_pct: 50,
@@ -560,6 +615,7 @@ export async function runViewTests(root, fail) {
   checkOpenRunOrigin(ui, fail);
   checkOpenRunPoll(ui, fail);
   await checkSupportDialog(ui, fail);
+  await checkSupportLevel(ui, fail);
   await checkPrintedDbm(ui, fail);
   await checkPrintedDbmParity(ui, fail);
   checkStaleSessionRow(ui, fail);

@@ -168,7 +168,11 @@ fn more_path_forms_are_removed_after_any_white_space() {
 #[test]
 #[expect(clippy::disallowed_methods, reason = "the test thread bounds the time of a quadratic search; product code starts none")]
 fn host_name_replacement_is_whole_word_and_linear_in_the_text() {
-    use super::replace_case_insensitive as rep;
+    // The whole way of a free text, not only the search of the name.
+    fn rep(hay: &str, host: &str, want: &str) -> String {
+        assert_eq!(want, "[host]");
+        Redactor { level: RedactionLevel::Strict, names: vec![(host.into(), super::names::HOST)] }.free_text(hay)
+    }
     assert_eq!(rep("Host-1 and xhost-1 and HOST-1.", "host-1", "[host]"), "[host] and xhost-1 and [host].");
     assert_eq!(rep("ünï host-1", "host-1", "[host]"), "ünï [host]", "non-ASCII text before the match");
     // A long run before a non-word match and a word match after it. A search that steps one

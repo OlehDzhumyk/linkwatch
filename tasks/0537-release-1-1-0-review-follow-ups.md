@@ -16,7 +16,7 @@ Release reviews of v1.0.0..40f17ba1 (2026-12-16, Opus: quality and architecture)
 
 - Moved to 0598: D-Bus match rules name their sender (`crates/lw-sense/src/managers/mod.rs`): a signal from another local user stores no event.
 - Moved to 0598: `push_of` does not parse free note text (`crates/lw-run/src/host_push.rs`): one typed form, or one constructor and parser pair in lw-sense.
-- [ ] The web UI has EN and UK text for the `manager` and `public_addr` events and for the new host alert kinds (`events.ts`, `format.ts`), or shows them as detail only.
+- [ ] The web UI has EN and UK text for the `manager` and `public_addr` events and for the new host alert kinds (`events.ts`, `format.ts`), or shows them as detail only. (The event kinds are also a box of 0767: do them there.)
 - Moved to 0598: Push dedup `Told` is read when the session dir is set (`observer.rs`).
 - Moved to 0599: Stats: a day without a summary just after UTC midnight is not `not_measured`.
 - Moved to 0598: `manager` health: only a successful Ping reply counts as seen.

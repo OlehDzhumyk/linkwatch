@@ -146,6 +146,90 @@ async fn support_report_endpoint_formats_and_redaction() {
     assert!(!raw_html.contains("<script"), "{raw_html}");
 }
 
+/// Task 0763: a request of the owner without `redact` gets a strict pack for a reader outside the
+/// home, in every format; a named level wins.
+#[tokio::test]
+async fn a_support_report_without_redact_is_strict_for_the_provider_and_the_landlord() {
+    let d = tempfile::tempdir().unwrap();
+    let now = chrono::Utc::now();
+    let h = chrono::TimeDelta::hours;
+    let meta = crate::model::SessionMeta {
+        host: "narwhal-pc".into(),
+        note: Some("Lynx Attic, router 192.168.77.1, on narwhal-pc".into()),
+        ..meta_at("s1", Some("Lynx Attic"), now - h(8))
+    };
+    write_session(d.path(), &meta, now - h(6), None);
+    let (addr, stop) = start(Live::new(), d.path().to_path_buf(), None).await;
+    // (the query, the level of the pack)
+    let rows = [
+        ("", "strict"),
+        ("&audience=isp", "strict"),
+        ("&audience=landlord", "strict"),
+        ("&audience=admin", "standard"),
+        ("&audience=isp&redact=standard", "standard"),
+        ("&audience=landlord&redact=none", "none"),
+        ("&audience=admin&redact=strict", "strict"),
+    ];
+    for (query, level) in rows {
+        for format in ["json", "text", "md", "html"] {
+            let (code, body) = get(addr, &format!("/api/support-report?sessions=s1&format={format}{query}")).await;
+            assert_eq!(code, 200, "{query} {format}: {body}");
+            if format == "json" {
+                assert_eq!(json(&body)["redaction"], level, "{query}");
+            }
+            let shown = ["Lynx", "192.168.77", "narwhal"].map(|v| body.contains(v));
+            if level == "strict" {
+                assert_eq!(shown, [false; 3], "{query} {format}: {body}");
+            } else if format != "text" {
+                assert_eq!(shown, [true; 3], "{query} {format}: {body}"); // the ticket text has no notes
+            }
+        }
+    }
+    let _ = stop.send(());
+}
+
+/// Task 0763, review f1: the id of a session holds the name of its point, and the name of a
+/// download goes to the provider with the file. A strict pack is named by the time stamp only.
+#[tokio::test]
+async fn the_download_name_of_a_strict_pack_does_not_name_the_point() {
+    let d = tempfile::tempdir().unwrap();
+    let now = chrono::Utc::now();
+    let h = chrono::TimeDelta::hours;
+    const STAMP: &str = "20261201T101010Z";
+    // (the directory, the point, the name of a strict file)
+    let rows = [
+        (format!("{STAMP}_Lynx_Attic"), "Lynx Attic", STAMP),
+        (format!("{STAMP}_12"), "12", STAMP),
+        (format!("{STAMP}_attic-12"), "attic-12", STAMP),
+        ("Lynx_Attic".to_string(), "Lynx Attic", "session"), // a person chose the name of the directory
+    ];
+    for (id, point, _) in &rows {
+        write_session(d.path(), &meta_at(id, Some(point), now - h(8)), now - h(6), None);
+    }
+    let (addr, stop) = start(Live::new(), d.path().to_path_buf(), None).await;
+    let head = async |id: &str, format: &str, query: &str| {
+        let url = format!("/api/support-report?sessions={id}&format={format}{query}");
+        let all = raw(addr, &format!("GET {url} HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n")).await;
+        assert!(all.starts_with("HTTP/1.1 200"), "{url}: {all}");
+        all.split("\r\n\r\n").next().unwrap().to_string()
+    };
+    for (id, _, name) in &rows {
+        for query in ["", "&audience=landlord", "&audience=admin&redact=strict"] {
+            for format in ["json", "text", "md", "html"] {
+                let head = head(id, format, query).await;
+                assert!(!head.contains(id.as_str()), "{id} {format}: {head}");
+                if matches!(format, "md" | "html") {
+                    assert!(head.contains(&format!("filename=\"support-report-{name}.{format}\"")), "{id} {query}: {head}");
+                }
+            }
+        }
+        assert!(head(id, "md", "&redact=standard").await.contains(&format!("support-report-{id}.md")), "{id}");
+    }
+    let both = head(&format!("{},{}", rows[0].0, rows[1].0), "html", "").await;
+    assert!(both.contains("filename=\"support-report-multi.html\""), "{both}");
+    let _ = stop.send(());
+}
+
 /// A comparison and a support pack read several whole sessions. They take turns with every other
 /// request of that kind (`report_build`): the analyzers of parallel requests would add up in
 /// memory on a small device.

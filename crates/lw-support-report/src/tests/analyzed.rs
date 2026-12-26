@@ -48,7 +48,7 @@ fn sample() -> Sample {
 
 fn pack(sessions: &[SessionResult], audience: Audience, lang: SupportLang) -> SupportPack {
     let input = SupportInput { sessions, site: None, router_audit: None, cve: None, router_log: &[] };
-    build_pack(&input, &SupportOpts { audience, lang, ..Default::default() })
+    build_pack(&input, &SupportOpts { audience, lang, redaction: Some(RedactionLevel::Standard), ..Default::default() })
 }
 
 #[test]
