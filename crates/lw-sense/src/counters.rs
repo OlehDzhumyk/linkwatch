@@ -3,7 +3,7 @@
 use crate::link::{SYS_NET, read_u64, valid_name};
 use std::path::Path;
 
-/// The counters since boot. `None`: the read failed.
+/// The counters since the kernel made the interface. `None`: the read failed.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct Counters {
     rx_bytes: Option<u64>,
