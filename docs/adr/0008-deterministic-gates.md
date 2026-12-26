@@ -32,6 +32,7 @@ A rule that matters is a check that fails in CI, and it does not pass in silence
    `scripts/ci.sh`, in the device CI and in the Stop hook, not on GitHub.
 3. **Hooks are a seatbelt, not a gate.** `.claude/hooks` stop common accidents in an agent
    session. They can be bypassed and are not trusted; CI is.
+   *2026-12-06:* the owner removed the guard hooks; see [rules-map.md](../process/rules-map.md), rows H2, H4, H5.
 4. **Reproducible and honest.** Proptests run with a fixed seed in CI. Master runs are never
    cancelled. Generated files are compared even without `.git`. The local run checks what GitHub
    checks (task 0144): `scripts/ci.sh --docker` runs the trailer check on the host before the
