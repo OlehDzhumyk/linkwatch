@@ -8,7 +8,7 @@
 //! - Guest: `[hidden]` for each value; the zone of an IPv6 address stays. A MAC-form interface name
 //!   becomes its alias for every reader, a guest too (task 0518); other names stay.
 
-use crate::redact::{Audience, Found, Hit};
+use crate::redact::{Audience, Found, Hit, MaskedValue};
 use crate::redact_ip::{V4, V6};
 use crate::redact_mac::vendor_half;
 use crate::redact_ssid::Ssid;
@@ -24,17 +24,18 @@ const PACK_SSID: &str = "[hidden-ssid]";
 /// `Debug` quotes. The push says the role instead; a test in `lw-security` pins the text.
 const OUR_SSID: &str = "our SSID";
 
-/// The text that replaces the value `hit` at `i`, and where the replaced text ends; `None` when
-/// `to` may read the value as it is.
-pub(crate) fn shown(text: &str, i: usize, hit: &Hit, to: Audience<'_>) -> Option<(String, usize)> {
-    let whole = |s: &str| Some((s.to_string(), hit.end));
+/// The value `hit` at `i` and the text that replaces it; `None` when `to` may read the value as it
+/// is. The place of an SSID starts after the word `SSID`, which stays.
+pub(crate) fn shown(text: &str, i: usize, hit: &Hit, to: Audience<'_>) -> Option<MaskedValue> {
+    let until = |(shown, end): (String, usize)| MaskedValue { place: i..end, shown };
+    let whole = |s: &str| Some(until((s.to_string(), hit.end)));
     match (&hit.found, to) {
         (Found::Iface(alias), _) => whole(alias),
         (Found::Mac(form), Audience::PackStandard | Audience::PackStrict) => whole(&vendor_half(&text[i..hit.end], *form)),
         (Found::Mac(_), Audience::Push { .. }) => whole(PUSH_MAC),
         (Found::Mac(_), Audience::Guest) => whole(GUEST),
-        (Found::V4(v4), _) => v4_shown(v4, to).map(|s| (s.to_string(), hit.end)),
-        (Found::V6(v6), _) => v6_shown(&text[i..v6.addr_end], v6, to),
+        (Found::V4(v4), _) => v4_shown(v4, to).and_then(whole),
+        (Found::V6(v6), _) => v6_shown(&text[i..v6.addr_end], v6, to).map(until),
         (Found::Ssid(s), _) => ssid_shown(text, i, s, to),
     }
 }
@@ -85,7 +86,7 @@ fn private_v4_tail(addr: &str) -> Option<&str> {
     (!Ipv4Scope::of(ip).is_global()).then_some(&addr[..=head.len()])
 }
 
-fn ssid_shown(text: &str, i: usize, s: &Ssid, to: Audience<'_>) -> Option<(String, usize)> {
+fn ssid_shown(text: &str, i: usize, s: &Ssid, to: Audience<'_>) -> Option<MaskedValue> {
     let (start, end) = s.value;
     let mask = match to {
         Audience::PackStandard => return None,
@@ -93,10 +94,10 @@ fn ssid_shown(text: &str, i: usize, s: &Ssid, to: Audience<'_>) -> Option<(Strin
         Audience::PackStrict if start == end => return None,
         Audience::PackStrict => PACK_SSID,
         Audience::Push { .. } if s.quote == Some("\"") && text[..i + 4].ends_with(OUR_SSID) && text[i + 4..].starts_with(" \"") => {
-            return Some(("network".to_string(), s.end));
+            return Some(MaskedValue { place: i..s.end, shown: "network".to_string() });
         }
         Audience::Push { .. } => PUSH_SSID,
         Audience::Guest => GUEST,
     };
-    Some((format!("{}{mask}", &text[i..start]), end))
+    Some(MaskedValue { place: start..end, shown: mask.to_string() })
 }

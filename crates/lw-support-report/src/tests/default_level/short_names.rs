@@ -63,7 +63,7 @@ fn a_name_is_hidden_whole_beside_and_across_other_values() {
         ("Home", "cafe", "Zebra", "cafe-10.0.0.1 and Home:10.0.0.1", "[host]-192.0.2.1 and [point]:192.0.2.1"),
         ("fe-10", "cafe", "Zebra", "fe-10.0.0.1, cafe:10.0.0.1", "[point], [host]:192.0.2.1"),
         ("12", "cafe", "Zebra", "12 192.168.77.12 cafe", "[point] 192.0.2.10 [host]"),
-        ("SSID", "cafe", "Zebra", "ssid Wombat Net", "ssid [hidden-ssid]"),
+        ("SSID", "cafe", "Zebra", "ssid Wombat Net", "[point] [hidden-ssid]"),
     ];
     let wrong: Vec<String> = rows
         .iter()
@@ -141,5 +141,109 @@ fn a_session_id_in_a_note_keeps_only_its_time_stamp() {
         assert_eq!(names.free_text(&note(id)), note(stamp));
         let standard = Redactor::new(RedactionLevel::Standard, &[]);
         assert_eq!(standard.free_text(&note(id)), note(id), "standard shows the points");
+    }
+}
+
+/// What a strict pack writes for a value, the longest first: the words for a name, and for an
+/// address or the MAC of [`TEXTS`] the text of the masker.
+const MARKERS: &[&str] = &[
+    "[hidden-ssid]",
+    "[point]",
+    "[host]",
+    "2001:db8:1::10",
+    "2001:db8:1::",
+    "2001:db8::10",
+    "2001:db8::",
+    "198.51.100.0",
+    "198.51.100.1",
+    "192.0.2.10",
+    "192.0.2.0",
+    "192.0.2.1",
+    "02:ca:fe:xx:xx:xx",
+    "02-ca-fe-xx-xx-xx",
+    "02ca.fexx.xxxx",
+];
+
+/// The rows of the reviews r1 and r2, and the forms around them.
+const TEXTS: &[&str] = &[
+    "cafe::open failed",
+    "in room::12 and room::12::open",
+    "12::open, Home::12, open::cafe::12",
+    "fe80::cafe",
+    "fe80::cafe%cafe is up",
+    "::1%cafe and ::12 and 12::",
+    "lost 192.168.77.12 at 10:12:10",
+    "10.12.77.0/24 via 10.0.0.10:12",
+    "02:ca:fe:10:12:77 and 02-CA-FE-10-12-77",
+    "02ca.fe10.1277 on 12",
+    "12.10.0.0.1 and v12.10",
+    "Net 10.0.0.1 is lost, Net 10 too",
+    "fe-10.0.0.1, cafe:10.0.0.1, 10.0.0.1-cafe",
+    "ssid Cafe Home 5G, then Home",
+    "SSID: \"My Home 12\" on cafe",
+    "ssid=Pat-Home-5G signal=-12 ROUTER home",
+    "joined Cafe Home 5G at Home, router 12",
+];
+
+const NAMES: &[&str] = &[
+    "12",
+    "10",
+    "24",
+    "77",
+    "02",
+    "fe",
+    "cafe",
+    "fe80",
+    "open",
+    "room",
+    "Home",
+    "Router",
+    "SSID",
+    "::12",
+    "fe-10",
+    "room::12",
+    "10.0.0.1",
+    "Net 10",
+    "Cafe Home 5G",
+];
+
+/// `name` stands in `text` as a word of its own, in any letter case. The texts are ASCII.
+fn has_word(text: &str, name: &str) -> bool {
+    let (text, name) = (text.to_ascii_lowercase(), name.to_ascii_lowercase());
+    let joins = |edge: Option<char>, next: Option<char>| edge.zip(next).is_some_and(|(_, n)| n.is_ascii_alphanumeric());
+    text.match_indices(&name).any(|(at, _)| {
+        !joins(name.chars().next(), text[..at].chars().next_back())
+            && !joins(name.chars().next_back(), text[at + name.len()..].chars().next())
+    })
+}
+
+/// Review r2 f1. The property: outside the markers no stored name is left as a word, whatever
+/// stands beside it.
+#[test]
+fn no_stored_name_is_left_outside_a_marker() {
+    let mut left = Vec::new();
+    for text in TEXTS {
+        for name in NAMES {
+            for s in [named(name, "narwhal", "Zebra"), named("Lynx", name, "Zebra"), named("Lynx", "narwhal", name)] {
+                let got = strict(&[s]).free_text(text);
+                let bare = MARKERS.iter().fold(got.clone(), |t, marker| t.replace(marker, "\u{1}"));
+                if has_word(&bare, name) {
+                    left.push(format!("{name}: {text} -> {got}"));
+                }
+            }
+        }
+    }
+    assert!(left.is_empty(), "{} left:\n{}", left.len(), left.join("\n"));
+}
+
+/// Review r2 f2. A router log line with no text of the router is a line of linkwatch only.
+#[test]
+fn an_empty_foreign_text_leaves_the_line_as_it_is() {
+    for lang in [SupportLang::En, SupportLang::Uk] {
+        let want = pack_of(&named("Lynx", "narwhal", "Zebra"), "", lang).incidents[0].detail.clone();
+        for name in ["Router", "log", "critical", "журнал"] {
+            let got = pack_of(&named(name, "narwhal", "Zebra"), "", lang).incidents[0].detail.clone();
+            assert_eq!(got, want, "{name} {lang:?}");
+        }
     }
 }

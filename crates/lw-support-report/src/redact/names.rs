@@ -1,41 +1,27 @@
 //! The names of a home (its computer, Wi-Fi networks and points) in a text of a person or of
 //! another device. The masker of `lw_model` finds a value by its form; a name has none, so it is
 //! found by the names that the sessions store. A name can be a part of an address (point `12` in
-//! `192.0.2.12`), so the places of both are found on the same text, before one of them is replaced.
+//! `192.0.2.12`), so both are found on the same full text, before one of them is replaced.
 
-use crate::model::{Audience, mask_text};
+use crate::model::{Audience, MaskedValue, masked_values};
 use std::cmp::Reverse;
 use std::ops::Range;
 
-/// A stored name and the character that takes its place until the masker ran. A character of no
-/// text and no bracket: the masker reads a name after the word "ssid" up to a bracket, so a word
-/// such as `[point]` inside a Wi-Fi name would leave the rest of it.
-pub(super) type Name = (String, char);
+/// A stored name and the word that a reader gets for it.
+pub(super) type Name = (String, &'static str);
 
-pub(super) const SSID: char = '\u{E000}';
-pub(super) const POINT: char = '\u{E001}';
-pub(super) const HOST: char = '\u{E002}';
-/// What a reader gets for each kind of name. The Wi-Fi word is the one of the masker.
-const WORDS: [(char, &str); 3] = [(SSID, "[hidden-ssid]"), (POINT, "[point]"), (HOST, "[host]")];
-/// Stands for a part of an address run to see if the masker needs that part.
-const PROBE: char = '\u{E003}';
+/// The word that the masker writes for a Wi-Fi name in a strict pack.
+pub(super) const SSID: &str = "[hidden-ssid]";
+pub(super) const POINT: &str = "[point]";
+pub(super) const HOST: &str = "[host]";
 
 /// A name that says nothing alone: replacing each "5" of a text would hide the numbers of the pack.
 const MIN_NAME_CHARS: usize = 2;
 
-/// The word that tells the masker that a Wi-Fi name follows. As a name it says nothing, and
-/// without the word the masker would not find the Wi-Fi name.
-const SSID_WORD: &str = "ssid";
-
-/// How far an address is read to each side of a name: the longest IPv6 text with a prefix has 49
-/// characters. The limit keeps the work linear in the text.
-const MAX_ADDRESS: usize = 64;
-
-pub(super) fn add(names: &mut Vec<Name>, raw: &str, mark: char) {
+pub(super) fn add(names: &mut Vec<Name>, raw: &str, word: &'static str) {
     let name = raw.trim();
-    let says_nothing = name.chars().count() < MIN_NAME_CHARS || name.eq_ignore_ascii_case(SSID_WORD);
-    if !says_nothing && !names.iter().any(|(n, _)| n == name) {
-        names.push((name.to_string(), mark));
+    if name.chars().count() >= MIN_NAME_CHARS && !names.iter().any(|(n, _)| n == name) {
+        names.push((name.to_string(), word));
     }
 }
 
@@ -57,68 +43,62 @@ pub(super) fn cut_session_ids(text: &str) -> String {
     out + rest
 }
 
-/// `text` with the mark of each name in the place of the name.
-pub(super) fn put_marks(text: &str, names: &[Name]) -> String {
+/// `text` as `to` may read it, also without `names`. A name inside a value of the masker is hidden
+/// with that value. Each other name is replaced, with every value and name that overlaps it (a
+/// network `Net 10` in `Net 10.0.0.1`), so no rest of one of them stays.
+pub(super) fn mask_with_names(text: &str, names: &[Name], to: Audience<'_>) -> String {
+    let lower = lower_same_len(text);
+    let mut found: Vec<Hidden> = masked_values(text, to).into_iter().map(Hidden::value).collect();
+    for (name, word) in names {
+        found.extend(whole_words(text, &lower, name).into_iter().map(|place| Hidden::name(place, word)));
+    }
+    found.sort_by_key(|h| (h.place.start, Reverse(h.place.end), Reverse(h.name_len)));
     let (mut out, mut pos) = (String::with_capacity(text.len()), 0);
-    for (place, mark) in places(text, names) {
-        out.push_str(&text[pos..place.start]);
-        out.push(mark);
-        pos = place.end;
+    for h in join_overlaps(found) {
+        out.push_str(&text[pos..h.place.start]);
+        out.push_str(&h.shown);
+        pos = h.place.end;
     }
     out + &text[pos..]
 }
 
-/// `text` with the word for the reader in the place of each mark.
-pub(super) fn read_marks(text: &str) -> String {
-    WORDS.iter().fold(text.to_string(), |t, (mark, word)| t.replace(*mark, word))
+/// A part of the text to hide.
+struct Hidden {
+    place: Range<usize>,
+    shown: String,
+    /// The length of the name that `shown` stands for; 0 for a value of the masker.
+    name_len: usize,
 }
 
-/// The places of all names in the order of the text. Names that overlap are one place with the
-/// mark of the longest.
-fn places(text: &str, names: &[Name]) -> Vec<(Range<usize>, char)> {
-    let lower = lower_same_len(text);
-    let mut found: Vec<(Range<usize>, char)> = Vec::new();
-    for (name, mark) in names {
-        found.extend(whole_words(text, &lower, name).into_iter().filter_map(|m| Some((outside_address(text, m)?, *mark))));
+impl Hidden {
+    fn value(v: MaskedValue) -> Self {
+        Self { name_len: 0, place: v.place, shown: v.shown }
     }
-    found.sort_by_key(|(r, _)| (r.start, Reverse(r.end)));
-    let mut out: Vec<(Range<usize>, char)> = Vec::new();
-    for (r, mark) in found {
-        match out.last_mut().filter(|(last, _)| r.start < last.end) {
-            Some((last, last_mark)) => {
-                if r.len() > last.len() {
-                    *last_mark = mark;
+
+    fn name(place: Range<usize>, word: &str) -> Self {
+        Self { name_len: place.len(), place, shown: word.to_string() }
+    }
+}
+
+/// `found` with the parts that overlap as one part. A part inside another one reads as the outer
+/// one; of two equal ones the name is first, since the masker keeps a half of a MAC. Where a name
+/// crosses the end of another part, the longest name is read: an address would say a wrong thing.
+fn join_overlaps(found: Vec<Hidden>) -> Vec<Hidden> {
+    let mut out: Vec<Hidden> = Vec::with_capacity(found.len());
+    for h in found {
+        match out.last_mut().filter(|last| h.place.start < last.place.end) {
+            Some(last) => {
+                if h.place.end > last.place.end {
+                    last.place.end = h.place.end;
+                    if h.name_len > last.name_len {
+                        (last.shown, last.name_len) = (h.shown, h.name_len);
+                    }
                 }
-                last.end = last.end.max(r.end);
             }
-            None => out.push((r, mark)),
+            None => out.push(h),
         }
     }
     out
-}
-
-/// The place to hide for the name at `m`: `None` when it is a part of an address or a MAC, which
-/// the masker hides as a whole; with that address when only a part of the name is in it (a network
-/// `Net 10` in `Net 10.0.0.1`).
-fn outside_address(text: &str, m: Range<usize>) -> Option<Range<usize>> {
-    let part = |c: &char| c.is_ascii_hexdigit() || matches!(c, ':' | '.' | '-' | '/' | '%');
-    // Each of these characters is one byte.
-    let start = m.start - text[..m.start].chars().rev().take(MAX_ADDRESS).take_while(part).count();
-    let end = m.end + text[m.end..].chars().take(MAX_ADDRESS).take_while(part).count();
-    let run = &text[start..end];
-    let masked = mask_text(run, Audience::Guest);
-    if (start..end) == m || masked == run {
-        return Some(m);
-    }
-    // The masker does not need `r`: the rest of the run is masked the same without it.
-    let apart = |r: Range<usize>| {
-        let probed = format!("{}{PROBE}{}", &text[start..r.start], &text[r.end..end]);
-        mask_text(&probed, Audience::Guest).replace(PROBE, &text[r]) == masked
-    };
-    let char_len = |c: Option<char>| c.map_or(0, char::len_utf8);
-    let first = m.start..m.start + char_len(text[m.clone()].chars().next());
-    let last = m.end - char_len(text[m.clone()].chars().next_back())..m.end;
-    if apart(m.clone()) { Some(m) } else { (apart(first) || apart(last)).then_some(start..end) }
 }
 
 /// `text` in lower case with every byte position kept: a letter whose lower case has another

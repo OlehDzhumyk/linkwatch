@@ -11,8 +11,9 @@ use super::RedactionLevel;
 use crate::model::{Audience, alias_mac_names, mask_text};
 use crate::session::SessionResult;
 
-/// The place of a foreign text in a line of linkwatch until the line is masked.
-const QUOTE: char = '\u{E004}';
+/// The place of a foreign text in a line of linkwatch until the line is masked, a
+/// character of no text.
+const QUOTE: char = '\u{E000}';
 
 #[derive(Clone)]
 pub(super) struct Redactor {
@@ -58,22 +59,22 @@ impl Redactor {
     /// A line of linkwatch that ends with, or holds, the words `foreign` of another device: only
     /// these go through the names, so the time and the label of the line stay.
     pub(super) fn quoting(&self, line: &str, foreign: &str) -> String {
+        if foreign.is_empty() {
+            return self.text(line);
+        }
         match line.rsplit_once(foreign) {
-            Some((head, tail)) if !foreign.is_empty() => {
-                self.text(&format!("{head}{QUOTE}{tail}")).replacen(QUOTE, &self.free_text(foreign), 1)
-            }
-            _ => self.free_text(line),
+            Some((head, tail)) => self.text(&format!("{head}{QUOTE}{tail}")).replacen(QUOTE, &self.free_text(foreign), 1),
+            None => self.free_text(line),
         }
     }
 
     fn hide(&self, raw: &str, names: &[names::Name]) -> String {
         let out = paths::strip_paths_and_secrets(&alias_mac_names(raw));
-        let audience = match self.level {
-            RedactionLevel::None => return out,
-            RedactionLevel::Standard => Audience::PackStandard,
-            RedactionLevel::Strict => Audience::PackStrict,
-        };
-        names::read_marks(&mask_text(&names::put_marks(&out, names), audience))
+        match self.level {
+            RedactionLevel::None => out,
+            RedactionLevel::Standard => mask_text(&out, Audience::PackStandard).into_owned(),
+            RedactionLevel::Strict => names::mask_with_names(&out, names, Audience::PackStrict),
+        }
     }
 
     /// Strict: the sessions with the point label of the pack as their name, because the findings of

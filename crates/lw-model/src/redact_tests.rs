@@ -3,7 +3,7 @@
 //! Each row: the text and what each audience reads, in the order pack standard, pack strict, push,
 //! guest. `=` is the text as it is. Only documentation values and made-up names are used.
 
-use crate::redact::{Audience, mask_text};
+use crate::redact::{Audience, mask_text, masked_values};
 use std::borrow::Cow;
 
 const SAME: &str = "=";
@@ -436,6 +436,16 @@ fn each_audience_reads_each_form_as_its_table_row_says() {
         }
     }
     assert!(failed.is_empty(), "{} of {cases} cases fail:\n{}", failed.len(), failed.join("\n"));
+}
+
+/// Task 0763: a caller that hides more than the masker gets the places in the full text. The word
+/// `SSID` is outside, `cafe::` is a path of code, and a pack may show `::1`.
+#[test]
+fn the_places_of_the_values_are_the_parts_that_change() {
+    let text = "cafe::open ::1 is at 10.0.0.1/24, SSID \"Home\" 02:00:5e:11:22:33";
+    let found = masked_values(text, Audience::PackStrict);
+    let got: Vec<(&str, &str)> = found.iter().map(|v| (&text[v.place.clone()], v.shown.as_str())).collect();
+    assert_eq!(got, [("10.0.0.1", "192.0.2.0"), ("Home", "[hidden-ssid]"), ("02:00:5e:11:22:33", "02:00:5e:xx:xx:xx")]);
 }
 
 /// A text with nothing to mask comes back borrowed: the guest view drops an object key only when

@@ -35,7 +35,7 @@ pub use model::{probe::ProbeResult, probe::host_ms_step, readiness::StartReadine
 pub use msg::{Msg, texts};
 pub use net::{as_v4, fill_mac, group_mac, known_mac, mac_octets, mac_text, names_device, subnet_cidr};
 pub use radio::freq_to_channel;
-pub use redact::{Audience, mask_text};
+pub use redact::{Audience, MaskedValue, mask_text, masked_values};
 pub use redact_scope::Ipv6Scope;
 pub use storage_cfg::Storage;
 pub use stored_line::{LineHead, Unread};
