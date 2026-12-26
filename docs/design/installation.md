@@ -27,7 +27,7 @@ If the owner says yes to all: the cost today is 0. The next cost is 99 USD, at t
 | Linux, `.rpm` | Built by `.github/workflows/release.yml:82-103`, for releases after 1.1.1 | Tested only in containers (task 0597). No signature |
 | Linux, no package | `deploy/install.sh`, with `--uninstall` (`:17`) | For technical persons only |
 | Raspberry Pi | The arm64 `.deb`. Task 0597 ran it in arm64 containers | **The arm64 build was never started on a real Raspberry Pi** in any record that we found. Load and card wear are not measured (task 0601). There is no image |
-| macOS | Some crates pass a type check in CI (`.github/workflows/ci.yml:250`, `:283`) | No observer: `run` refuses to start (`crates/lw-run/src/lib.rs:286`). No package, no service, no signature |
+| macOS | Some crates pass a type check in CI (`.github/workflows/ci.yml:250`, `:283`) | No observer: `run` refuses to start (`crates/lw-run/src/lib.rs:238`). No package, no service, no signature |
 | Windows | The same type check | The same. Also: no protection of the token file (`crates/lw-config/src/credentials.rs:135`). No Windows computer; tasks 0680 and 0681 are blocked |
 
 Other facts that the design uses:
@@ -375,6 +375,7 @@ ADR 0014 says that an update never opens the page to the network. The installers
 ## 8. Order of work
 
 The names I1 to I14 are not task ids. Each one is at most one agent and one branch.
+Task files: I1 0790, I2 0791, I3 0792, I4 0793, I5 0794, I8 0795, I9 0796, I11 0797, I14 0798.
 "Paid" is a paid account. "Device" is a computer that we do not have or a real person at a screen.
 
 | # | Work | Depends | Paid | Device | Changes |

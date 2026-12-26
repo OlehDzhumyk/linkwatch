@@ -1,7 +1,7 @@
 # One console, several meters
 
 Status: accepted by the owner, 2026-12-23: option a for D2, D3 and D4. D1 is changed: a code of 4 digits that changes each minute (section 4.1). With K10 and K13 of [feature-map.md](feature-map.md). Task [0577](../../tasks/0577-meters-agree-on-the-network.md). Docs only: no code, and nothing here was run. Base: `26c2572c`.
-Steps: tasks 0717 to 0727 (section 12). One code-writing worker, in the order of HANDOFF.md section 3.
+Steps: tasks 0717 to 0727 (section 12; 0726 is dropped). One code-writing worker, in the order of HANDOFF.md section 3.
 Facts from outside carry a mark [C1]..[C12]: section 15, read on 2026-12-22, the pairing sources again on 2026-12-23. "Estimate": not a measurement. "Not checked": nobody looked. Paths without a prefix are below `crates/`.
 
 ## 1. Result in short, and the decisions
