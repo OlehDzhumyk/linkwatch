@@ -10,7 +10,7 @@ branch:
 
 ## Why
 
-An agent of agent-kit read the web UI at ccd1d162 and wrote a screen map (branch `trial/ak-ui-docs`, `docs/ui/`, not merged). It repaired nothing.
+An agent of agent-kit read the web UI at ccd1d162 and wrote a screen map (`docs/ui/`, on master since 0855). It repaired nothing.
 Seen in a headless browser with the demo data, or read in the code. The linkwatch coordinator did not repeat it: prove each point first.
 Part of the UI pass, which is last (owner 2026-12-22). Lines are in `src/web/ui/src/`.
 
