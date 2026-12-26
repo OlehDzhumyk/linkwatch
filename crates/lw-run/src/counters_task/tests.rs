@@ -190,6 +190,7 @@ async fn the_loop_stores_the_watchdog_and_says_that_each_source_was_read() {
     // Names that no real host has. `fake1` has no files: one read like this is no state yet.
     let files = [
         ("sys/class/net/fake0/ifindex", "2\n"),
+        ("sys/class/net/fake0/device/uevent", "DRIVER=fake\n"),
         ("sys/class/net/fake0/queues/tx-0/tx_timeout", "5\n"),
         ("proc/net/snmp", "Tcp: OutSegs\nTcp: 5\n"),
         ("proc/net/netstat", "TcpExt: TCPTimeouts\nTcpExt: 5\n"),
