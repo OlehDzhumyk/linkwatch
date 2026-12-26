@@ -134,7 +134,7 @@ fn g10_the_web_files_in_the_data_folder_never_reach_the_pack() {
     secrets.extend(GUESTS.iter().flat_map(|(name, hash)| [*name, *hash, &hash[..16]]));
     for format in [SupportFormat::Text, SupportFormat::Md, SupportFormat::Html, SupportFormat::Json] {
         for redaction in [RedactionLevel::None, RedactionLevel::Standard, RedactionLevel::Strict] {
-            let opts = SupportOpts { redaction, ..Default::default() };
+            let opts = SupportOpts { redaction: Some(redaction), ..Default::default() };
             let out = support_report_text(&cfg, vec![], &opts, format, None, false).unwrap();
             assert!(out.contains("Network Connection Diagnostic Report"), "{format:?}: not a pack: {out:.200}");
             for secret in &secrets {

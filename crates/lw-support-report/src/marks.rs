@@ -49,7 +49,7 @@ impl SupportPack {
     /// Puts the marks of the sessions in the pack and renders the ticket text again. The note
     /// stays only in an `admin` pack.
     pub fn add_marks(&mut self, rows: &[MarkRow]) {
-        self.put_marks(rows, &Redactor::new(self.redaction, &[]));
+        self.put_marks(rows, &[]);
     }
 
     /// Puts the marks of the sessions in `dirs` (loaded as `views`, same order) in the pack.
@@ -58,19 +58,20 @@ impl SupportPack {
     pub fn add_session_marks(&mut self, dirs: &[PathBuf], views: &[SessionResult], owner: bool) {
         let rows: Vec<MarkRow> =
             dirs.iter().zip(views).flat_map(|(d, v)| mark_rows(d, &v.report)).map(|r| if owner { r } else { r.without_note() }).collect();
-        self.put_marks(&rows, &Redactor::new(self.redaction, views));
+        self.put_marks(&rows, views);
     }
 
     /// The line and the note go through the text rule of the pack, as every other free text of
     /// it (task 0540 f6: a path name made from a MAC, an address in a note).
-    fn put_marks(&mut self, rows: &[MarkRow], redactor: &Redactor) {
+    pub(crate) fn put_marks(&mut self, rows: &[MarkRow], sessions: &[SessionResult]) {
+        let redactor = Redactor::new(self.redaction, sessions);
         let admin = self.audience == Audience::Admin;
         let marks: Vec<SupportMark> = rows
             .iter()
             .map(|r| SupportMark {
                 at: r.at,
                 line: redactor.text(&code_line(&r.msg, lang(self.lang))),
-                note: r.note.as_deref().filter(|_| admin).map(|n| redactor.text(n)),
+                note: r.note.as_deref().filter(|_| admin).map(|n| redactor.free_text(n)),
             })
             .collect();
         self.marks = (!marks.is_empty()).then_some(marks);

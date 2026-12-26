@@ -153,7 +153,7 @@ fn the_ukrainian_pack_has_no_english_findings_headers_labels_or_state_codes() {
 fn a_strict_ukrainian_pack_names_the_point_in_ukrainian() {
     let input_sv = one_path_session();
     let input = SupportInput { sessions: std::slice::from_ref(&input_sv), site: None, router_audit: None, cve: None, router_log: &[] };
-    let opts = SupportOpts { lang: SupportLang::Uk, redaction: RedactionLevel::Strict, ..Default::default() };
+    let opts = SupportOpts { lang: SupportLang::Uk, redaction: Some(RedactionLevel::Strict), ..Default::default() };
     assert_eq!(build_pack(&input, &opts).points[0].label, "Точка A");
 }
 

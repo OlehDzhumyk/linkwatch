@@ -102,7 +102,8 @@ fn the_line_and_the_note_of_a_mark_hold_no_mac_form_name_or_address() {
         for lang in [SupportLang::En, SupportLang::Uk] {
             let sessions = [mk_session("s1", "kitchen", None, 8.0, vec![mk_iface("wlo1", IfaceRole::Wifi, 99.0, 0, None, None)], vec![])];
             let input = SupportInput { sessions: &sessions, site: None, router_audit: None, cve: None, router_log: &[] };
-            let mut p = build_pack(&input, &SupportOpts { audience: Audience::Admin, lang, redaction, ..Default::default() });
+            let mut p =
+                build_pack(&input, &SupportOpts { audience: Audience::Admin, lang, redaction: Some(redaction), ..Default::default() });
             p.add_marks(&[MarkRow { msg: msg.clone(), note: Some(note.clone()), ..row() }]);
             for (fmt, out) in formats(&p) {
                 let at = format!("{redaction:?} {lang:?} {fmt}");

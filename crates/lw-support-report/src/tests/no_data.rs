@@ -14,7 +14,7 @@ fn sessions() -> [SessionResult; 2] {
 
 fn pack_of(sessions: &[SessionResult], lang: SupportLang) -> SupportPack {
     let input = SupportInput { sessions, site: None, router_audit: None, cve: None, router_log: &[] };
-    build_pack(&input, &SupportOpts { lang, redaction: RedactionLevel::None, ..Default::default() })
+    build_pack(&input, &SupportOpts { lang, redaction: Some(RedactionLevel::None), ..Default::default() })
 }
 
 /// The line, table row or table line of `doc` that starts with `start`.

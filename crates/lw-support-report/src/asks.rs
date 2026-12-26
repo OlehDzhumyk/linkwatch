@@ -145,7 +145,7 @@ pub(super) fn security_notes(input: &SupportInput<'_>, opts: &SupportOpts, redac
     }
     for s in input.sessions {
         for ev in &s.report.security_events {
-            notes.push(redactor.text(ev));
+            notes.push(redactor.free_text(ev));
         }
     }
     notes

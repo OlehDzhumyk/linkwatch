@@ -127,9 +127,11 @@ enum Cmd {
         /// Output language: en or uk.
         #[arg(long, value_enum, default_value_t = support_report::SupportLang::En)]
         lang: support_report::SupportLang,
-        /// Redaction level: standard, strict, or none.
-        #[arg(long, value_enum, default_value_t = support_report::RedactionLevel::Standard)]
-        redact: support_report::RedactionLevel,
+        /// What the report hides. Without it: strict for isp and landlord, standard for admin.
+        /// strict hides IP addresses, Wi-Fi names, the name of the computer and the names of the
+        /// points. standard shows them. none hides only file paths and secrets.
+        #[arg(long, value_enum)]
+        redact: Option<support_report::RedactionLevel>,
         /// Output format: text (<= 2000 chars), md, html, or json.
         #[arg(long, value_enum, default_value_t = support_report::SupportFormat::Text)]
         format: support_report::SupportFormat,
