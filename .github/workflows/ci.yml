@@ -70,7 +70,7 @@ jobs:
           restore-keys: ${{ env.SAVE_CACHE != 'true' && format('cargo-target-test-v1-{0}-', steps.keys.outputs.rustc) || '' }}
       # Tests run in the dev profile and use cargo-nextest (same tests; `cargo test` also works).
       # The root Cargo.toml lists every workspace crate in `default-members`: no `--workspace` needed.
-      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+      - uses: taiki-e/install-action@22bcfa50df7492e061fabef284e558f934ac863e # v2.91.9
         with:
           tool: nextest@0.9.152
       - name: Format
@@ -384,7 +384,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+      - uses: taiki-e/install-action@22bcfa50df7492e061fabef284e558f934ac863e # v2.91.9
         with:
           tool: typos@1.52.2,cargo-machete@0.10.1,zizmor@1.33.1
       # install-action has no actionlint: download the pinned release and check its hash.
@@ -450,7 +450,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+      - uses: taiki-e/install-action@22bcfa50df7492e061fabef284e558f934ac863e # v2.91.9
         with:
           tool: cargo-deny@0.22.1
       - name: cargo deny check
